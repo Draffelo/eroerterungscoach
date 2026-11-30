@@ -1,13 +1,17 @@
 const ORIGIN='https://draffelo.github.io';
 const categories=['Themenbezug','Eigenständigkeit','Logik','Beispiel / Beleg','Folgerung','Sprache'];
+const allowedModels=new Set(['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.2-astra','gpt-4.1-mini']);
 function chooseModel(path,p,env){
- if(path==='/help')return {model:env.OPENAI_HELP_MODEL||'gpt-6-luna',effort:'none',maxTokens:400};
  const test=['Soll KI bei Hausaufgaben erlaubt sein?','Soll der Nahverkehr für Schüler kostenlos sein?'].includes(p.topic);
- const essay=/\b(?:vollständige|ganze|ausformulierte) Erörterung\b/i.test(p.task);
- const advanced=test||essay;
- return {model:advanced?(env.OPENAI_TEST_MODEL||'gpt-6.2-sol'):(env.OPENAI_COACH_MODEL||'gpt-6.1-terra'),effort:'low',maxTokens:p.image?10000:6000};
+ const essay=/\b(?:vollständige|ganze|ausformulierte) Erörterung\b/i.test(p.task||'');
+ const category=path==='/help'?'help':test?'test':essay?'essay':p.image?(p.mode==='ink'?'ink':'photo'):(p.task||'').includes('Schreibplan / Stoffsammlung')?'planning':'text';
+ const defaultModel=category==='help'?(env.OPENAI_HELP_MODEL||'gpt-6-luna'):['test','essay'].includes(category)?(env.OPENAI_TEST_MODEL||'gpt-6.2-sol'):(env.OPENAI_COACH_MODEL||'gpt-6.1-terra');
+ const requested=p.models&&typeof p.models==='object'&&Object.hasOwn(p.models,category)?p.models[category]:null;
+ const model=allowedModels.has(requested)?requested:defaultModel;
+ const effort=category==='help'&&['gpt-6-luna','gpt-6.1-terra'].includes(model)?'none':'low';
+ return {category,model,effort,maxTokens:category==='help'?(effort==='none'?400:1500):p.image?10000:6000};
 }
-function modelParams(route){return {model:route.model,...(route.model.startsWith('gpt-6')?{reasoning_effort:route.effort==='none'&&route.model.startsWith('gpt-6.2')?'low':route.effort}:{}),max_completion_tokens:route.maxTokens}}
+function modelParams(route){return {model:route.model,...(route.model.startsWith('gpt-6')?{reasoning_effort:route.effort}:{}),max_completion_tokens:route.maxTokens}}
 export default {async fetch(req,env){
  const headers={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin','Content-Type':'application/json; charset=utf-8'};
  const reply=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers});
@@ -34,7 +38,7 @@ export default {async fetch(req,env){
  if(!h.ok)return reply({error:'Hilfe momentan nicht verfügbar (OpenAI '+h.status+').'},502);
  const hr=await h.json();const hint=hr.choices?.[0]?.message?.content;
  if(typeof hint!=='string'||!hint.trim())return reply({error:'Keine Hilfe erhalten.'},502);
- return reply({hint:hint.trim().slice(0,700),model:hr.model||route.model,usage:hr.usage||null});
+ return reply({hint:hint.trim().slice(0,700),model:hr.model||route.model,modelCategory:route.category,usage:hr.usage||null});
  }
  const image=p?.image;
  const isImage=typeof image==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image)&&image.length<=2000000;
@@ -61,6 +65,7 @@ export default {async fetch(req,env){
  }
  if(feedback.passed===true)feedback.question='';
  feedback.model=result.model||route.model;
+ feedback.modelCategory=route.category;
  feedback.usage=result.usage||null;
  return reply(feedback);
  }catch{return reply({error:'KI-Dienst momentan nicht erreichbar.'},502)}
