@@ -1,4 +1,5 @@
 // Admin-only, independent of regular training. Editorial exercises for grade 10.
+export const canUseLearning=user=>user?.role==='admin'||(user?.role==='student'&&user.username==='lotta');
 export const COURSE='starts-v1';
 const dimensions={
  recognition:'Erkennen und Benennen',function:'Sprachliche Funktion',variation:'Satzanfänge und Satzstruktur',accuracy:'Sprachrichtigkeit',meaning:'Sinnwahrung',precision:'Präzision und Sachlichkeit',flow:'Textfluss und Verknüpfung',transfer:'Eigenständiger Transfer',argument:'Argumentative Verständlichkeit'
@@ -29,7 +30,7 @@ export function courseProgress(rows){
  return {course:COURSE,stages,completed:stages.filter(s=>s.achieved).length};
 }
 export async function courseRoute(path,p,user,env,reply,chooseModel,params,modelCall){
- if(user.role!=='admin')return reply({error:'Nur für Administratoren.'},403);
+ if(!canUseLearning(user))return reply({error:'Dieser Lernbereich ist für dein Konto noch nicht freigegeben.'},403);
  const db=env.COACH_DB;
  const history=async()=>{const r=await db.prepare('SELECT * FROM coach_language_course_attempts WHERE user_id=? AND course_id=? ORDER BY created_at,id').bind(user.id,COURSE).all();return r.results};
  try{
