@@ -65,7 +65,7 @@
   const cases=$('pilotCases');cases.replaceChildren();const rows=new Map();
   const toolbar=add(cases,'div','','actions');
   const all=add(toolbar,'button','Alle Referenzfälle prüfen','primary'),stop=add(toolbar,'button','Nach aktuellem Fall stoppen');stop.hidden=true;
-  const progress=add(cases,'progress');progress.max=catalog.calibration.length;progress.value=calibrationRuns.size;progress.style.width='100%';
+  add(cases,'small','Der Sammellauf startet direkt und bewertet jeden noch offenen Fall über die API. Dabei entstehen dieselben Kosten wie bei Einzelprüfungen.');const progress=add(cases,'progress');progress.max=catalog.calibration.length;progress.value=calibrationRuns.size;progress.style.width='100%';
   const info=add(cases,'p','','pilotStar');
   function update(){progress.value=calibrationRuns.size;const inside=[...calibrationRuns.values()].filter(x=>x.withinRange).length;info.textContent=calibrationRuns.size+' / '+catalog.calibration.length+' geprüft · '+inside+' im Toleranzband';all.textContent=calibrationRuns.size&&calibrationRuns.size<catalog.calibration.length?'Fehlende Referenzfälle prüfen':'Alle Referenzfälle prüfen'}
   for(const c of catalog.calibration){
@@ -82,7 +82,7 @@
   stop.onclick=()=>{batchStop=true;stop.disabled=true;status('Abbruch angefordert. Der laufende Fall wird noch abgeschlossen.')};
   all.onclick=()=>run(async()=>{
    if(calibrationRuns.size===catalog.calibration.length){if(!confirm('Alle Referenzfälle erneut bewerten? Es entstehen neue API-Kosten. Exportiere bei Bedarf vorher das aktuelle Protokoll.'))return;calibrationRuns.clear();for(const x of rows.values()){x.label.textContent='Noch nicht geprüft';x.detail.hidden=true}}
-   if(!confirm('Alle noch offenen Referenzfälle nacheinander über die API bewerten? Pro Fall entstehen API-Kosten.')){update();return}
+   $('pilotCalibrationOutput').replaceChildren();
    batchActive=true;batchStop=false;stop.hidden=false;stop.disabled=false;update();let errors=0,lastStart=0;
    try{for(const c of catalog.calibration){if(batchStop)break;if(calibrationRuns.has(c.index))continue;
     const wait=Math.max(0,12000-(Date.now()-lastStart));if(wait){status('Nächster Referenzfall · API-Limit beachten …');if(!await waitBatch(wait))break}
