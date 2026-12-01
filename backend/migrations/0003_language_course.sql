@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS coach_language_course_attempts (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, course_id TEXT NOT NULL, stage_id TEXT NOT NULL, request_id TEXT NOT NULL, answer TEXT NOT NULL, feedback_json TEXT NOT NULL, model TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(user_id,course_id,request_id));
+CREATE INDEX IF NOT EXISTS idx_language_course_user ON coach_language_course_attempts(user_id,course_id,stage_id,created_at);
