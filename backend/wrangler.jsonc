@@ -13,5 +13,13 @@
         "period": 60
       }
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "COACH_DB",
+      "database_name": "eroerterungscoach-db",
+      "database_id": "768861c2-dbd6-4c2d-8101-171c70843d27",
+      "migrations_dir": "migrations"
+    }
   ]
 }

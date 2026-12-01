@@ -1,4 +1,5 @@
-const ORIGIN='https://draffelo.github.io';
+import {accountRoute,sessionUser} from './accounts.js';
+const ORIGINS=new Set(['https://draffelo.github.io','https://lernen.nexwatt.de']);
 const categories=['Themenbezug','Eigenständigkeit','Logik','Beispiel / Beleg','Folgerung','Sprache'];
 const allowedModels=new Set(['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.2-astra','gpt-4.1-mini']);
 function chooseModel(path,p,env){
@@ -13,19 +14,19 @@ function chooseModel(path,p,env){
 }
 function modelParams(route){return {model:route.model,...(route.model.startsWith('gpt-6')?{reasoning_effort:route.effort}:{}),max_completion_tokens:route.maxTokens}}
 export default {async fetch(req,env){
- const headers={'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin','Content-Type':'application/json; charset=utf-8'};
+ const origin=req.headers.get('Origin');
+ const headers={'Access-Control-Allow-Origin':ORIGINS.has(origin)?origin:'https://draffelo.github.io','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin','Content-Type':'application/json; charset=utf-8'};
  const reply=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers});
  const path=new URL(req.url).pathname;
- if(!['/coach','/help'].includes(path))return reply({service:'ErörterungsCoach',endpoint:'/coach'});
- if(req.headers.get('Origin')!==ORIGIN)return reply({error:'Nicht erlaubter Ursprung.'},403);
+ if(!['/coach','/help'].includes(path)&&!path.startsWith('/account/')&&!path.startsWith('/admin/'))return reply({service:'ErörterungsCoach',endpoint:'/coach'});
+ if(!ORIGINS.has(origin))return reply({error:'Nicht erlaubter Ursprung.'},403);
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return reply({error:'POST erforderlich.'},405);
- if(!env.OPENAI_API_KEY||!env.COACH_TOKEN||env.COACH_TOKEN.length<24||!env.COACH_LIMIT)return reply({error:'Backend noch nicht vollständig eingerichtet.'},503);
- const token=req.headers.get('Authorization')||'';
- const a=new TextEncoder().encode(token),b=new TextEncoder().encode('Bearer '+env.COACH_TOKEN);
- if(a.length!==b.length||!crypto.subtle.timingSafeEqual(a,b))return reply({error:'Zugangscode falsch.'},401);
+ if(path.startsWith('/account/')||path.startsWith('/admin/'))return accountRoute(req,env,path,reply);
+ if(!env.OPENAI_API_KEY||!env.COACH_DB||!env.COACH_LIMIT)return reply({error:'Backend noch nicht vollständig eingerichtet.'},503);
  try{
- const {success}=await env.COACH_LIMIT.limit({key:'family'});
+ const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
+ const {success}=await env.COACH_LIMIT.limit({key:'coach:'+user.id});
  if(!success)return reply({error:'Zu viele Anfragen. Bitte in einer Minute erneut versuchen.'},429);
  const cap=path==='/coach'?2200000:24000;
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
