@@ -77,6 +77,17 @@ export async function accountRoute(req,env,path,reply){
   await q.run();const row=await stateRow(db,user.id);if(row.epoch!==p.epoch)return reply({error:'Lernstand wurde zurückgesetzt. Bitte neu anmelden.'},409);return reply({ok:true});
  }
  if(!path.startsWith('/admin/')||user.role!=='admin')return reply({error:'Kein Zugriff.'},403);
+ if(path==='/admin/models'){
+  const keys=['help','planning','text','photo','ink','essay','test'];
+  const allowed=new Set(['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.2-astra','gpt-4.1-mini']);
+  const row=await stateRow(db,user.id);
+  if(p.models===undefined)return reply({models:JSON.parse(row.state_json||'{}').modelSettings||null});
+  if(!p.models||typeof p.models!=='object'||Object.keys(p.models).length!==keys.length||keys.some(k=>!Object.hasOwn(p.models,k)||!allowed.has(p.models[k])))return reply({error:'Ungültige Modellauswahl.'},400);
+  const state=JSON.parse(row.state_json||'{}');state.modelSettings=Object.fromEntries(keys.map(k=>[k,p.models[k]]));
+  const result=await db.prepare('UPDATE coach_progress SET state_json=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND revision=?').bind(JSON.stringify(state),user.id,row.revision).run();
+  if(!result.meta.changes)return reply({error:'Einstellungen wurden gleichzeitig geändert. Bitte erneut öffnen.'},409);
+  return reply({models:state.modelSettings});
+ }
  if(path==='/admin/users'){
   const rows=await db.prepare("SELECT u.id,u.username,u.display_name,u.role,p.state_json,p.updated_at FROM coach_users u LEFT JOIN coach_progress p ON p.user_id=u.id WHERE u.role='student' ORDER BY u.username").all();
   return reply({users:rows.results.map(u=>{const s=JSON.parse(u.state_json||'{}'),entries=Object.values(s.data||{});return {...safeUser(u),completed:entries.filter(e=>e.done&&e.attempts?.at(-1)?.feedback?.passed===true).length,attempts:entries.reduce((n,e)=>n+(e.attempts?.length||0),0),updatedAt:u.updated_at}})});
