@@ -1,4 +1,5 @@
 import {accountRoute,sessionUser} from './accounts.js';
+import {paragraphRoute} from './paragraph.js';
 const ORIGINS=new Set(['https://draffelo.github.io','https://lernen.nexwatt.de']);
 const categories=['Themenbezug','Eigenständigkeit','Logik','Beispiel / Beleg','Folgerung','Sprache'];
 const allowedModels=new Set(['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.2-astra','gpt-4.1-mini']);
@@ -18,7 +19,7 @@ export default {async fetch(req,env){
  const headers={'Access-Control-Allow-Origin':ORIGINS.has(origin)?origin:'https://draffelo.github.io','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin','Content-Type':'application/json; charset=utf-8'};
  const reply=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers});
  const path=new URL(req.url).pathname;
- if(!['/coach','/help','/expert'].includes(path)&&!path.startsWith('/account/')&&!path.startsWith('/admin/'))return reply({service:'ErörterungsCoach',endpoint:'/coach'});
+ if(!['/coach','/help','/expert'].includes(path)&&!path.startsWith('/pilot/')&&!path.startsWith('/account/')&&!path.startsWith('/admin/'))return reply({service:'ErörterungsCoach',endpoint:'/coach'});
  if(!ORIGINS.has(origin))return reply({error:'Nicht erlaubter Ursprung.'},403);
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(req.method!=='POST')return reply({error:'POST erforderlich.'},405);
@@ -36,6 +37,7 @@ export default {async fetch(req,env){
  const policy=await env.COACH_DB.prepare("SELECT p.state_json FROM coach_progress p JOIN coach_users u ON u.id=p.user_id WHERE u.role='admin' LIMIT 1").first();
  const configured=JSON.parse(policy?.state_json||'{}').modelSettings;
  p.models=configured&&typeof configured==='object'?configured:{};
+ if(path.startsWith('/pilot/'))return paragraphRoute(path,p,user,env,reply,chooseModel,modelParams);
 
  if(path==='/expert'){
   if(typeof p.key!=='string'||!/^(?:[0-9]|1[0-3])-[0-2]$/.test(p.key)||!Number.isInteger(p.attemptIndex)||p.attemptIndex<0||p.attemptIndex>=30||typeof p.topic!=='string'||p.topic.length>500||typeof p.task!=='string'||p.task.length>2000)return reply({error:'Ungültige Anfrage zum Expertentipp.'},400);
