@@ -1,3 +1,4 @@
+import {studentLearningRoute} from './student-learning.js';
 import {courseRoute} from './language-course.js';
 import {languagePilotRoute} from './language-pilot.js';
 // Phase 1: administrator-only pilot. All private didactic data live in D1.
@@ -90,8 +91,9 @@ async function grade(env,s,answer,previous,first,route,params){
  throw Error('Korrektur nicht validierbar: '+last.message);
 }
 export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
+ if(path==='/pilot/course-progress'||path==='/pilot/course-submit')return courseRoute(path,p,user,env,reply,chooseModel,params,modelCall);
+ if(path==='/pilot/student-profile'||path==='/pilot/student-analyze')return studentLearningRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(user.role!=='admin')return reply({error:'Die Testwerkstatt ist nur für Administratoren verfügbar.'},403);
- if(path.startsWith('/pilot/course-'))return courseRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path.startsWith('/pilot/language-'))return languagePilotRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  const db=env.COACH_DB;
  try{
