@@ -263,7 +263,7 @@ function attachMargin(paper,text,margin){
  if(document.fonts?.ready)document.fonts.ready.then(layout);
 }
 function redpen(attempt,box){
- if(attempt?.imageId){imageRedpen(attempt,box);const transcript=document.createElement('details');box.append(transcript);el('summary','Erkannte Handschrift und Textkorrektur',transcript);let inner=document.createElement('div');transcript.append(inner);redpen({...attempt,imageId:null},inner);return}
+ if(attempt?.imageId){imageRedpen(attempt,box);const transcript=document.createElement('details');box.append(transcript);el('summary','Erkannte Handschrift und Textkorrektur (einschließlich Ausdruck)',transcript);if(redpenCandidates(attempt).some(x=>x?.kind==='A'))transcript.open=true;let inner=document.createElement('div');transcript.append(inner);redpen({...attempt,imageId:null},inner);return}
  box.replaceChildren();if(!attempt?.feedback?.language)return;
  const lang=attempt.feedback.language,corrected=plainCorrection(lang.corrected),original=attempt.answer;
  const panel=document.createElement('div');panel.className='panel';box.append(panel);
@@ -272,7 +272,7 @@ function redpen(attempt,box){
  const sheet=document.createElement('div');sheet.className='paper';panel.append(sheet);const paper=document.createElement('div');paper.className='papertext';sheet.append(paper);const margin=document.createElement('div');margin.className='papermargin';margin.setAttribute('aria-label','Korrekturrand');sheet.append(margin);
  let edits=[],count=0,unplaced=[];
  const candidates=redpenCandidates(attempt);
- if(Array.isArray(lang.edits)||candidates.length){
+ if(Array.isArray(lang.edits)){
   edits=locateEdits(original,candidates);let pos=0;
   for(const p of edits){paper.append(document.createTextNode(original.slice(pos,p.at)));drawMark(p,paper);pos=p.end}
   paper.append(document.createTextNode(original.slice(pos)));count=edits.length;
@@ -280,7 +280,7 @@ function redpen(attempt,box){
  }else if(typeof lang.corrected==='string'&&(corrected.trim()||!original.trim())){
   const parts=legacyParts(original,corrected,lang.notes);
   for(const p of parts){if('same' in p){paper.append(document.createTextNode(p.same));continue}drawMark(p,paper);count++}
-  edits=parts.filter(p=>!('same' in p));el('small','Frühere Einsendung: Fehlerkürzel sind nur teilweise zuverlässig zuordenbar.',panel);
+  edits=parts.filter(p=>!('same' in p));unplaced=candidates.filter(x=>x&&x.kind==='A'&&typeof x.original==='string'&&original.includes(x.original)&&typeof x.replacement==='string');el('small','Frühere Einsendung: Fehlerkürzel sind nur teilweise zuverlässig zuordenbar.',panel);
  }else{paper.textContent=original;el('p','Keine verlässliche Textkorrektur verfügbar.',panel);return}
  attachMargin(sheet,paper,margin);
  const legend=el('p','R = Rechtschreibung · K = Zeichensetzung · A = Ausdruck, Wiederholungen und Satzbau (Verbesserungsvorschlag)',panel);legend.className='redlegend';
