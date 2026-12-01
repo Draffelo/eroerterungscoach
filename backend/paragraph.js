@@ -1,3 +1,4 @@
+import {languagePilotRoute} from './language-pilot.js';
 // Phase 1: administrator-only pilot. All private didactic data live in D1.
 const VERSIONS=['1.3','1.2','1.1','1.0'];
 const hasProfile=v=>v==='1.2'||v==='1.3';
@@ -89,6 +90,7 @@ async function grade(env,s,answer,previous,first,route,params){
 }
 export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
  if(user.role!=='admin')return reply({error:'Die Testwerkstatt ist nur für Administratoren verfügbar.'},403);
+ if(path.startsWith('/pilot/language-'))return languagePilotRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  const db=env.COACH_DB;
  try{
  let pkg=null,version=null,versions=[];
