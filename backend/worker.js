@@ -32,6 +32,11 @@ export default {async fetch(req,env){
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
  const raw=await req.text();if(raw.length>cap)return reply({error:'Anfrage zu groß.'},413);
  let p;try{p=JSON.parse(raw)}catch{return reply({error:'Ungültige Anfrage.'},400)}
+ if(!p||typeof p!=='object'||Array.isArray(p))return reply({error:'Ungültige Anfrage.'},400);
+ const policy=await env.COACH_DB.prepare("SELECT p.state_json FROM coach_progress p JOIN coach_users u ON u.id=p.user_id WHERE u.role='admin' LIMIT 1").first();
+ const configured=JSON.parse(policy?.state_json||'{}').modelSettings;
+ p.models=configured&&typeof configured==='object'?configured:{};
+
  if(path==='/help'){
  if(!p||typeof p.topic!=='string'||p.topic.length>500||typeof p.task!=='string'||p.task.length>2000||typeof p.answer!=='string'||p.answer.length>6000||typeof p.question!=='string'||!p.question.trim()||p.question.length>600||!Array.isArray(p.history)||p.history.length>6||p.history.some(x=>!x||!['user','assistant'].includes(x.role)||typeof x.text!=='string'||x.text.length>700))return reply({error:'Ungültige Hilfsanfrage.'},400);
  const route=chooseModel(path,p,env);
