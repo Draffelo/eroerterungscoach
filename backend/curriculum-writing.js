@@ -57,7 +57,7 @@ export const additionalWriting={
  ]},
  'accuracy-v1':{label:'Sprachrichtigkeit',prefix:'R',levels:[
  level('Erkennen','Rechtschreib-, Grammatik- und Zeichensetzungsfehler unterscheiden',['recognition','accuracy','rule','meaning','precision'],['recognition','accuracy','rule'],'Schreibe die korrigierte Fassung und benenne zu jeder veränderten Stelle die Fehlerart (Rechtschreibung, Grammatik oder Zeichensetzung). Erkläre mindestens eine zugrunde liegende Regel. Verändere den Inhalt nicht.',[
- ['Viele Schüler weis nicht wie sie sich konzentrieren sollen.','wissen: Kongruenz; Komma vor indirektem Fragesatz. Akzeptiere kombinierte Erklärung.'],
+ ['Viele Schüler weiß nicht wie sie sich konzentrieren sollen.','wissen: Kongruenz; Komma vor indirektem Fragesatz. Akzeptiere kombinierte Erklärung.'],
  ['Die schüler nutzen die Bibliothek weil es dort ruhig ist.','Schüler groß; Komma vor weil-Satz.'],
  ['Ein Verbot kann dazu führen das die Schüler häufiger miteinander sprechen.','Komma vor dass-Satz; dass statt das.'],
  ['Die Lehrerin erklärt den Schülern warum die Regeln sinnvoll sind und welche ausnahmen gelten.','Komma vor warum; Ausnahmen groß; kein Pflichtkomma vor und zwischen gleichrangigen Nebensätzen.']]),
@@ -69,10 +69,10 @@ export const additionalWriting={
  level('Kommasetzung','Nebensätze, Relativsätze und Infinitivgruppen abgrenzen',['accuracy','rule','recognition','meaning','precision'],['accuracy','rule'],'Setze alle notwendigen Kommas. Erkläre für jede grammatisch unterschiedliche Kommasituation die Regel. Ändere keine Wörter; fakultative Kommas sind erlaubt, wenn sie grammatisch zulässig sind.',[
  ['Wer zu Hause keinen ruhigen Arbeitsplatz hat kann die Bibliothek nutzen um dort konzentriert zu lernen.','Komma nach hat; Pflichtkomma vor um … zu.'],
  ['Schüler die mit dem Bus fahren können später bleiben wenn die Verbindung passt.','Relativsatz beidseitig; Komma vor wenn.'],
- ['Es ist sinnvoll die Aussagen zu überprüfen weil auch plausibel klingende Informationen falsch sein können.','Komma vor weil zwingend; vor die Aussagen zu überprüfen fakultativ, wenn kein hinweisendes Bezugswort angenommen; beide zulässigen Lösungen anerkennen.'],
+ ['Die Schüler prüfen die Aussagen um Fehler zu erkennen weil auch plausibel klingende Informationen falsch sein können.','Pflichtkommas vor um und weil; akzeptiere die grammatisch richtige Abgrenzung beider Nebensatzkonstruktionen.'],
  ['Die Möglichkeit nach dem Unterricht in Ruhe zu arbeiten kann Jugendlichen helfen die zu Hause häufig unterbrochen werden.','Infinitivgruppe abhängig vom Substantiv Möglichkeit: beidseitige Pflichtkommas; Relativsatz nach helfen.']]),
  level('Grammatik','Kasus, Kongruenz und Satzanschlüsse korrigieren',['accuracy','rule','recognition','meaning','precision'],['accuracy','rule'],'Korrigiere die grammatischen Fehler. Nenne die betroffenen Konstruktionen und erkläre die Regel. Erhalte die Aussagen und kennzeichne optionale Stilverbesserungen getrennt.',[
- ['Wegen dem fehlenden Arbeitsplatz gehen manche Schüler in die Bibliothek, die dort ungestört arbeiten möchte.','Schriftsprachlich wegen des fehlenden Arbeitsplatzes; Schüler … die … möchten; Relativsatzanschluss sinnvoll umstellen.'],
+ ['Manche Schüler geht in die Bibliothek, weil sie dort ungestört arbeiten möchte.','Manche Schüler gehen … weil sie … möchten; Kongruenz in Haupt- und Nebensatz.'],
  ['Die Schule bietet den Jugendlichen ein Raum, in dem sie ihre Aufgaben erledigen kann.','einen Raum (Akkusativ); sie = Jugendliche → können, sofern so verstanden.'],
  ['Viele Jugendliche, die kein eigenes Gerät besitzt, können sich ein Tablet ausleihen.','besitzen: Plural-Kongruenz im Relativsatz.'],
  ['Einige Schüler nutzen die Bibliothek, weil dort können sie konzentriert arbeiten.','Nebensatz: weil sie dort konzentriert arbeiten können / weil sie dort …; Verbendstellung.']]),
