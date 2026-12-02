@@ -9,7 +9,7 @@ export function dailyTexts(state){
  for(let day=0;day<14;day++)for(let part=0;part<3;part++){
   const key=day+'-'+part,attempts=state.data?.[key]?.attempts,a=attempts?.at(-1);
   if(typeof a?.answer!=='string'||a.answer.trim().length<5||a.answer.length>6000||a.feedback?.readable===false||!Array.isArray(a.feedback?.scores))continue;
-  const curriculum=state.curriculumDays?.[day]==='new'?'new':'legacy',d=dailyCurriculum[curriculum][day],task=d.tasks[part];
+  const curriculum=state.curriculumDays?.[day]==='new'?(attempts[0]?.guideVersion==='quality-v1'?'quality':'new'):'legacy',d=dailyCurriculum[curriculum][day],task=d.tasks[part];
   out.push({key,day,part,topic:d.topic,task:task.task,planning:task.planning,answer:a.answer,revision:attempts.length>1,at:typeof a.at==='string'?a.at:''});
  }
  return out;
