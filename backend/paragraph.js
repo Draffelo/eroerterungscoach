@@ -1,3 +1,5 @@
+import {abilityRoute} from './daily-abilities.js';
+import {rewardRoute} from './rewards.js';
 import {studentLearningRoute} from './student-learning.js';
 import {courseRoute} from './language-course.js';
 import {languagePilotRoute} from './language-pilot.js';
@@ -93,6 +95,8 @@ async function grade(env,s,answer,previous,first,route,params){
 export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
  if(path==='/pilot/course-progress'||path==='/pilot/course-submit')return courseRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/student-profile'||path==='/pilot/student-analyze')return studentLearningRoute(path,p,user,env,reply,chooseModel,params,modelCall);
+ if(path==='/pilot/student-abilities'||path==='/pilot/student-assess')return abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall);
+ if(['/pilot/rewards','/pilot/reward-add','/pilot/reward-disable','/pilot/reward-decide','/pilot/reward-redeem'].includes(path))return rewardRoute(path,p,user,env,reply);
  if(user.role!=='admin')return reply({error:'Die Testwerkstatt ist nur für Administratoren verfügbar.'},403);
  if(path.startsWith('/pilot/language-'))return languagePilotRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  const db=env.COACH_DB;
