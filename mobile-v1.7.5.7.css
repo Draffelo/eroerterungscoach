@@ -1,0 +1,155 @@
+/* Mobile-first overrides, loaded after the existing desktop styles. */
+#mobileDayToggle{display:none}
+@media(max-width:700px){
+ body{font-size:16px;line-height:1.5;-webkit-text-size-adjust:100%}
+ body>header{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left));padding-top:max(12px,env(safe-area-inset-top))}
+ body>header h1{font-size:22px;line-height:1.2}
+ body>header>div:first-child>div{font-size:11px;opacity:.86;line-height:1.45;margin-top:3px;overflow-wrap:anywhere}
+ body>header>.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0;min-width:0}
+ body>header .accountLabel{grid-column:1/-1;font-size:13px;overflow-wrap:anywhere}
+ body>header .accountLabel:empty{display:none}
+ body>header button{min-width:0;min-height:44px;padding:8px 7px;font-size:13px;line-height:1.2;overflow-wrap:anywhere}
+ body>header #campOpen{background:#e5f1ee;color:#17594c;font-weight:700}
+ body>header #shopOpen{background:#f8efd9;color:#70501c}
+ body>header #loginOpen{grid-column:1/-1}
+ main{grid-template-columns:minmax(0,1fr);gap:10px;padding:10px max(10px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));width:100%;max-width:100%}
+ main>aside,main>section{min-width:0;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+ main>aside h2{display:none}
+ main>aside #count{font-size:12px;margin:4px 0;color:#536579}
+ main>aside #bar{height:8px;display:block}
+ #mobileDayToggle{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:650;text-align:left;padding:9px 10px;margin:0 0 8px}
+ #mobileDayToggle::after{content:'⌄';font-size:18px;flex:none}
+ #mobileDayToggle[aria-expanded=true]::after{transform:rotate(180deg)}
+ main>aside #rewardStats{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 8px;padding:7px 10px;margin:8px 0 0}
+ main>aside #rewardStats strong{font-size:17px;grid-column:1;grid-row:1}
+ main>aside #rewardStats .level{font-size:11px;grid-column:1;grid-row:2}
+ main>aside #rewardStats .dailyStars{font-size:21px;margin:0;grid-column:2;grid-row:1/3;letter-spacing:1px}
+ main>aside #rewardStats small{display:none}
+ main>aside:not(.mobileDaysOpen) #nav{display:none}
+ main>aside #nav{max-height:min(42vh,310px);margin-top:8px}
+ main>aside #nav button{min-height:44px;font-size:14px;padding:9px 10px;overflow-wrap:anywhere}
+ main>section>h2{font-size:22px;line-height:1.25;margin:5px 0}
+ main>section>h3{font-size:17px;line-height:1.35;margin:5px 0 10px}
+ #dailyPlan{font-size:12px;margin:8px 0 12px;padding:8px 10px}
+ #steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #steps button{padding:9px 4px;min-height:46px;font-size:12px;line-height:1.3}
+ #steps button small{font-size:10px}
+ main .panel{padding:12px;margin:12px 0}
+ .taskHeading{font-size:18px;margin:7px 0 9px;line-height:1.45}
+ .taskInstructions{font-size:15px;line-height:1.6}
+ main .inklaunch{padding:12px;gap:8px}
+ main .inklaunch>div{min-width:0;flex:1 1 100%}
+ #workOpen,main #next{width:100%;min-height:48px;font-weight:650}
+ main .actions{margin:8px 0}
+ main #helpOpen{min-height:44px}
+ main #history summary,main #workshopBox summary{padding:8px 0}
+ button,input,textarea,select{max-width:100%}
+ textarea,input,select{font-size:16px}
+ button,summary,.filebutton{touch-action:manipulation}
+ button:focus-visible,summary:focus-visible{outline:2px solid #527ca5;outline-offset:3px}
+ #learningDialog{position:fixed;inset:0;width:100%;max-width:100%;height:100%;height:100dvh;max-height:none;overscroll-behavior:contain}
+ body:has(#learningDialog[open]){overflow:hidden}
+ #learningDialog .learnHeader{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top))}
+ #learningTitle{grid-column:2;min-width:0;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+ #learningBack{grid-column:1;min-height:44px;padding:8px 9px;font-size:13px}
+ #learningClose{grid-column:3;min-height:44px;min-width:44px}
+ #learningBack[hidden]+#learningTitle{grid-column:1/3}
+ #learningBody{min-width:0;overflow-x:hidden;overscroll-behavior:contain;padding:10px max(10px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+ #learningContent{min-width:0;overflow-wrap:anywhere}
+ #learningContent h2{font-size:20px;line-height:1.3;margin:0 0 8px}
+ #learningContent h3{font-size:16px;line-height:1.35}
+ #learningContent p{line-height:1.55}
+ #learningContent button:not(.campTileActive){min-height:44px}
+ #learningContent button+button{margin-left:0}
+ #learningContent .learnPanel,#learningContent .learnTile{padding:12px;border-radius:12px}
+ #learningContent .learnPanel{margin-bottom:10px}
+ #learningContent .learnGrid{grid-template-columns:minmax(0,1fr);gap:8px}
+ #learningContent .campTileActive{padding:13px;gap:2px}
+ .campTileTitle{font-size:16px;margin:0 0 3px}
+ .campTileDescription{font-size:13px;margin:2px 0}
+ #learningContent .learnTile .learnMeter{margin:8px 0 5px}
+ .campTileMeter .learnLine{font-size:12px}
+ .coinLine{gap:8px;align-items:center}
+ .coinLine button{font-size:13px}
+ .coinTotal{font-size:23px}
+ #learningContent .vasList{margin:8px 0}
+ #learningContent .vasRow{grid-template-columns:minmax(0,1fr) auto auto;gap:5px 9px;padding:12px 0}
+ #learningContent .vasName{grid-column:1;grid-row:1;gap:2px;min-width:0}
+ #learningContent .vasName strong{font-size:14px;line-height:1.3}
+ #learningContent .vasName small{font-size:11px;line-height:1.3}
+ #learningContent .vasNumber{grid-column:2;grid-row:1;font-size:20px}
+ #learningContent .vasGraph{grid-column:1/-1;grid-row:2}
+ #learningContent .vasDetail{grid-column:3;grid-row:1;min-height:44px;padding:7px 8px;font-size:11px;justify-self:end}
+ #learningContent .vasNoDetail{grid-template-columns:minmax(0,1fr) auto}
+ .vasTrack{height:10px;margin:3px 4px 0}.vasMark{height:16px;top:-3px}
+ .vasTicks{margin-top:4px;font-size:10px}
+ .levelHead{display:grid;grid-template-columns:36px minmax(0,1fr);gap:5px 9px}
+ .levelNumber{width:36px;height:36px;font-size:19px;border-radius:9px;grid-row:1/3}
+ .levelTitle{min-width:0}
+ #learningContent .levelTitle h2{font-size:16px;margin:0}
+ .levelTitle p{font-size:12px;margin:3px 0}
+ .levelHead .levelStatus{grid-column:2;justify-self:start}
+ .levelLegend{gap:5px}
+ .levelStatus{font-size:11px;padding:4px 8px}
+ .levelProgress{margin:12px 0 4px}
+ .levelTasks{margin:6px 0 0}
+ .levelTasks summary{min-height:44px;padding:11px 0}
+ .campExercise{gap:8px;flex-wrap:nowrap;padding:10px 0}
+ .campExercise>div:first-child{min-width:0;flex:1}
+ .campExercise>button{flex:none;padding:8px 10px;font-size:13px}
+ .campExercise .actions{flex-wrap:wrap;justify-content:flex-end}
+ .learnSource,.learnExample blockquote,.learnPanel blockquote{margin:8px 0;padding:10px 11px;font-size:15px;line-height:1.55}
+ #learningContent textarea{min-height:220px;line-height:1.55;font-size:16px;resize:vertical;margin:9px 0}
+ #learningContent textarea+button.primary{display:block;width:100%;min-height:48px;font-weight:700;margin-bottom:8px}
+ .learnSteps{gap:4px;margin:10px 0}
+ .learnSteps span{padding:6px;font-size:13px}
+ .courseResultHead{gap:8px}
+ .courseResultScore{font-size:30px}
+ .courseOutcome{font-size:13px;min-width:0}
+ .courseOutcome small{font-size:11px}
+ .courseFeedbackGrid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .courseResultActions{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+ .courseResultActions button,.courseResultActions .primary{min-width:0;width:100%;min-height:46px}
+ .courseCriterion summary{grid-template-columns:minmax(0,1fr) 48px 32px 10px;gap:6px;min-height:44px;font-size:13px}
+ .abilityEvidence summary{min-height:44px}
+ .abilityChartLegend{font-size:11px;gap:5px 12px}
+ #workDialog,#inkDialog{max-width:100%;width:100%;width:100dvw;min-width:0}
+ .workHeader{padding-left:10px;padding-right:60px;min-height:54px;gap:5px}
+ .workHeading{flex-basis:auto;min-width:0;flex:1 1 100%}
+ .workHeading strong{font-size:16px;line-height:1.25}
+ .workHeading small{font-size:11px}
+ .workTools{flex-wrap:nowrap;gap:4px}
+ .workTools button{min-width:38px;min-height:38px;padding:6px 8px}
+ .workTools output{min-width:40px}
+ #workStage[data-fit=true]{width:100%;min-width:0;box-sizing:border-box}
+ #workStage[data-fit=false]{justify-content:flex-start}
+ #workPage{min-width:0;padding:10px;overflow-wrap:anywhere}
+ #workPage:has(#workCorrection:not([hidden])){padding:0}
+ #workEditor textarea{font-size:16px;line-height:1.6;min-height:clamp(210px,40dvh,350px)}
+ #workEditor #textInput>p.muted{font-size:12px}
+ #workCorrection .resultCard,.resultHero{padding:12px;min-width:0}
+ .resultHeadline h2{font-size:21px}
+ .resultHeadline p,.resultNote p{font-size:15px}
+ .resultHeroStar{min-width:48px}
+ .resultHeroStar span{font-size:32px}
+ .resultShortcuts{display:grid;grid-template-columns:minmax(0,1fr)}
+ .resultShortcuts button{min-height:44px}
+ .resultScoreRow>summary{min-height:44px}
+ #workCorrection .paper{--margin-width:30px;font-size:16px}
+ #workCorrection .papertext{padding:5px 7px;line-height:1.9}
+ #workCorrection .marginlabel{font-size:10px;left:2px}
+ .workFooter .actions button{min-height:48px}
+ .workFooter{padding:8px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+ #inkDialog .inktoolbar{gap:5px;padding:8px 60px 8px 10px;padding-top:max(8px,env(safe-area-inset-top))}
+ #inkDialog .inkheading{min-width:0;flex:1 1 100%}
+ #inkDialog .inktools{flex-wrap:wrap}
+ #inkDialog .inktools button{min-height:36px;padding:6px 8px}
+ #inkDialog .inkfooter #inkSubmit{min-height:44px}
+ #config,.fixedDialog,#adminDialog,#pilotDialog{max-width:calc(100% - 16px);max-height:92dvh}
+ .modalHeader h2,.configHead h2,.adminHeader h2{font-size:20px;overflow-wrap:anywhere}
+ .modalFooter button,.configFooter button{min-height:44px}
+ #photoInput .actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ #photoInput .filebutton{min-height:44px;text-align:center}
+}
+@media(min-width:420px) and (max-width:700px){body>header>.actions{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:360px){#learningContent .vasName strong{font-size:13px}#learningContent .vasDetail{padding:5px;font-size:10px}.resultHeroMetrics strong{font-size:15px}.resultHeroMetrics .resultDayStars{font-size:17px}.courseCriterion summary{grid-template-columns:minmax(0,1fr) 36px 29px 9px}.campExercise>button{font-size:12px;padding:7px}.levelLegend .levelStatus{font-size:10px}}
