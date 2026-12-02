@@ -32,9 +32,10 @@ export function summarizeAbilities(texts,cache){
  const assessed=texts.filter(t=>cache.has(t.hash));
  const sorted=assessed.slice().sort((a,b)=>a.at.localeCompare(b.at)||a.day-b.day||a.part-b.part);
  const abilities=abilityIds.map(id=>{
-  const all=sorted.flatMap(t=>(cache.get(t.hash).ratings||[]).filter(x=>x.id===id).map(x=>({...x,key:t.key,topic:t.topic,day:t.day+1,part:t.part+1,revision:t.revision})));
+  const all=sorted.flatMap(t=>(cache.get(t.hash).ratings||[]).filter(x=>x.id===id).map(x=>({...x,key:t.key,topic:t.topic,day:t.day+1,part:t.part+1,revision:t.revision,at:t.at})));
   const recent=all.slice(-5),score=recent.length?Math.round(recent.reduce((n,x)=>n+x.points*25,0)/recent.length):null;
-  return {id,label:labels[id],score,count:recent.length,total:all.length,evidence:recent.slice().reverse()};
+  const history=all.map((x,i)=>{const window=all.slice(Math.max(0,i-4),i+1);return {...x,score:x.points*25,average:Math.round(window.reduce((n,r)=>n+r.points*25,0)/window.length),countsTowardCurrent:i>=all.length-5}});
+  return {id,label:labels[id],score,count:recent.length,total:all.length,evidence:recent.slice().reverse(),history};
  });
  const synthetic=assessed.filter(t=>Array.isArray(cache.get(t.hash).patterns)).map(t=>({id:t.key,exercise_id:t.key,seq:1,assisted:0,total:null,feedback_json:JSON.stringify({language_patterns:cache.get(t.hash).patterns}),snapshot_json:JSON.stringify({exercise:{topic:t.topic+' · Tag '+(t.day+1)+'/'+(t.part+1),target_grade:'Gymnasium Klasse 10'}})}));
  const patterns=buildLanguageProfile(synthetic).patterns;
