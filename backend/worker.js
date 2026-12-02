@@ -28,7 +28,9 @@ export default {async fetch(req,env){
  if(!env.OPENAI_API_KEY||!env.COACH_DB||!env.COACH_LIMIT)return reply({error:'Backend noch nicht vollständig eingerichtet.'},503);
  try{
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
- const {success}=await env.COACH_LIMIT.limit({key:'coach:'+user.id});
+ const readOnly=['/pilot/student-abilities','/pilot/student-profile','/pilot/course-progress','/pilot/rewards','/pilot/language-profile'].includes(path);
+ const rewardAction=path.startsWith('/pilot/reward-');
+ const {success}=await env.COACH_LIMIT.limit({key:(readOnly?'read:'+path+':':rewardAction?'reward:':'coach:')+user.id});
  if(!success)return reply({error:'Zu viele Anfragen. Bitte in einer Minute erneut versuchen.'},429);
  const cap=path==='/coach'?2200000:24000;
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
