@@ -1,6 +1,6 @@
-import {canUseLearning} from './language-course.js';
+import {canUseLearning,courses} from './language-course.js';
 export const COINS_PER_EXERCISE=5;
-const earnedSql="SELECT COUNT(*)*5 AS earned FROM (SELECT DISTINCT course_id,stage_id FROM coach_language_course_attempts WHERE user_id=? AND course_id IN ('starts-v1','words-v1') AND json_extract(feedback_json,'$.achieved')=1)";
+const earnedSql="SELECT COUNT(*)*5 AS earned FROM (SELECT DISTINCT course_id,stage_id FROM coach_language_course_attempts WHERE user_id=? AND course_id IN ("+Object.keys(courses).map(id=>"'"+id+"'").join(',')+") AND json_extract(feedback_json,'$.achieved')=1)";
 const spentSql="SELECT COALESCE(SUM(cost),0) AS spent FROM coach_reward_requests WHERE user_id=? AND status IN ('pending','fulfilled')";
 const text=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
 async function wallet(db,id){const [e,s]=await Promise.all([db.prepare(earnedSql).bind(id).first(),db.prepare(spentSql).bind(id).first()]);return {earned:e?.earned||0,spent:s?.spent||0,balance:(e?.earned||0)-(s?.spent||0)}}
