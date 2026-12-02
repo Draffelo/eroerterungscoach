@@ -33,7 +33,7 @@ export function buildLanguageProfile(rows){
   const f=JSON.parse(r.feedback_json),s=JSON.parse(r.snapshot_json);
   for(const [id,p] of Object.entries(f.language_practice||{})){if(ids.includes(id)&&p?.recordedAt&&(!practice.has(id)||practice.get(id).recordedAt<p.recordedAt))practice.set(id,p)}
   const t=topics.get(r.exercise_id)||{id:r.exercise_id,topic:s.exercise.topic,target_grade:s.exercise.target_grade||s.exercise.band,first:null,latest:null};
-  const item={attemptId:r.id,seq:r.seq,total:r.total,criteria:f.criteria||[],style:f.style_profile||[],patterns:Array.isArray(f.language_patterns)?f.language_patterns:null};
+  const item={attemptId:r.id,seq:r.seq,at:r.created_at||null,total:r.total,criteria:f.criteria||[],style:f.style_profile||[],patterns:Array.isArray(f.language_patterns)?f.language_patterns:null};
   if(!t.first||item.seq<t.first.seq)t.first=item;
   if(!t.latest||item.seq>t.latest.seq)t.latest=item;
   topics.set(r.exercise_id,t);
@@ -58,7 +58,7 @@ export async function languagePilotRoute(path,p,user,env,reply,chooseModel,param
  try{
   if(path==='/pilot/language-profile'){
    if(!['1.0','1.1','1.2','1.3'].includes(p.packageVersion))return reply({error:'Unbekannter Standard.'},400);
-   const rows=await db.prepare('SELECT a.id,a.seq,a.assisted,a.total,a.feedback_json,s.exercise_id,s.snapshot_json FROM coach_paragraph_attempts a JOIN coach_paragraph_slots s ON s.id=a.slot_id WHERE s.user_id=? AND s.package_version=? ORDER BY s.exercise_id,a.seq').bind(user.id,p.packageVersion).all();
+   const rows=await db.prepare('SELECT a.id,a.seq,a.assisted,a.total,a.created_at,a.feedback_json,s.exercise_id,s.snapshot_json FROM coach_paragraph_attempts a JOIN coach_paragraph_slots s ON s.id=a.slot_id WHERE s.user_id=? AND s.package_version=? ORDER BY s.exercise_id,a.seq').bind(user.id,p.packageVersion).all();
    return reply(buildLanguageProfile(rows.results));
   }
   if(!string(p.attemptId,80))return reply({error:'Ungültige Testeinsendung.'},400);
