@@ -80,8 +80,8 @@ function publicTask(s){const {id,band,difficulty,topic,task,estimated_minutes,ta
 function publicAttempt(r){return {id:r.id,seq:r.seq,answer:r.answer,feedback:JSON.parse(r.feedback_json),total:r.total,assisted:!!r.assisted,model:r.model,createdAt:r.created_at,expertAvailable:!!r.expert_json}}
 async function history(db,slot){const rows=await db.prepare('SELECT * FROM coach_paragraph_attempts WHERE slot_id=? ORDER BY seq').bind(slot.id).all();const attempts=rows.results.map(publicAttempt);return {attempts,star:Number(attempts.some(a=>a.total>=90))}}
 async function findSlot(db,user,id){return db.prepare('SELECT * FROM coach_paragraph_slots WHERE id=? AND user_id=?').bind(id,user.id).first()}
-async function modelCall(env,route,params,system,input,schema,name){
- const res=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({...params(route),store:false,messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(input)}],response_format:{type:'json_schema',json_schema:{name,strict:true,schema}}}),signal:AbortSignal.timeout(60000)});
+async function modelCall(env,route,params,system,input,schema,name,image=null){
+ const res=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({...params(route),store:false,messages:[{role:'system',content:system},{role:'user',content:image?[{type:'text',text:JSON.stringify(input)},{type:'image_url',image_url:{url:image,detail:'high'}}]:JSON.stringify(input)}],response_format:{type:'json_schema',json_schema:{name,strict:true,schema}}}),signal:AbortSignal.timeout(60000)});
  if(!res.ok)throw Error('OpenAI '+res.status+' ('+route.model+')');
  const out=await res.json(),choice=out.choices?.[0];check(choice?.finish_reason==='stop'&&choice.message?.content&&!choice.message.refusal,'Unvollständige KI-Ausgabe');
  return {value:JSON.parse(choice.message.content),model:out.model||route.model};
