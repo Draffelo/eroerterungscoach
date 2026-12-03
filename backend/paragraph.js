@@ -1,3 +1,4 @@
+import {adaptiveRoute} from './adaptive-daily.js';
 import {abilityRoute} from './daily-abilities.js';
 import {rewardRoute} from './rewards.js';
 import {studentLearningRoute} from './student-learning.js';
@@ -93,6 +94,7 @@ async function grade(env,s,answer,previous,first,route,params){
  throw Error('Korrektur nicht validierbar: '+last.message);
 }
 export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
+ if(path==='/pilot/adaptive-profile'||path==='/pilot/adaptive-generate')return adaptiveRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/courses-progress'||path==='/pilot/course-progress'||path==='/pilot/course-submit')return courseRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/student-profile'||path==='/pilot/student-analyze')return studentLearningRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/student-abilities'||path==='/pilot/student-assess')return abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall);
