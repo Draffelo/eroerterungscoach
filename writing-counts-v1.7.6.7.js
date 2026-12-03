@@ -4,7 +4,7 @@ const writingCounts=(()=>{
  function count(text){
   const value=String(text||'').replace(/\r\n?/g,'\n');
   // Count completed sentences only. Protect common German abbreviations and decimal/ordinal dots.
-  const protectedText=value.replace(/\b(?:z\.\s*B\.|d\.\s*h\.|u\.\s*a\.|u\.\s*U\.|i\.\s*d\.\s*R\.|bzw\.|ca\.|etc\.|usw\.|vgl\.|Nr\.|Dr\.|Prof\.|St\.|Abb\.|S\.)(?=\s|$|[,;:])/gi,m=>m.replace(/\./g,'\uE000')).replace(/(\d)\.(?=\d)/g,'$1\uE000').replace(/(^|\n)([ \t]*\d{1,2})\.(?=[ \t])/g,'$1$2\uE000');
+  const protectedText=value.replace(/\b(?:z\.\s*B\.|d\.\s*h\.|u\.\s*a\.|u\.\s*U\.|i\.\s*d\.\s*R\.|bzw\.|ca\.|etc\.|usw\.|vgl\.|Nr\.|Dr\.|Prof\.|St\.|Abb\.|S\.)(?=\s|$|[,;:])/gi,m=>m.replace(/\./g,'\uE000')).replace(/(\d)\.(?=\d)/g,'$1\uE000').replace(/(\d{1,2})\.(?=\s+(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)\b)/gi,'$1\uE000').replace(/(^|\n)([ \t]*\d{1,2})\.(?=[ \t])/g,'$1$2\uE000');
   let sentences=0,from=0;
   const ends=/[.!?]+(?:["“”„»«'’)\]]*)/g;
   for(const m of protectedText.matchAll(ends)){const before=protectedText.slice(from,m.index);if(/[\p{L}\p{N}]/u.test(before))sentences++;from=m.index+m[0].length}
@@ -25,7 +25,7 @@ const writingCounts=(()=>{
   const valid=()=>jobs.get(node)===j&&auth===token&&!!auth&&node.isConnected&&visible()&&document.visibilityState==='visible';
   const display=v=>{status.textContent=v.readable?format(count(v.transcript),true):'Handschrift nicht sicher lesbar';refresh.disabled=false};
   async function run(manual=false){
-   clearTimeout(j.timer);if(!valid()||j.started)return;
+   clearTimeout(j.timer);if(!valid()||j.started){if(jobs.get(node)===j&&!j.started){status.textContent='Zähler noch nicht aktuell';refresh.disabled=false}return;}
    if(mode==='ink'&&!manual&&Date.now()-lastInkRequest<30000){status.textContent='Zähler noch nicht aktuell';j.timer=setTimeout(()=>run(),30000-(Date.now()-lastInkRequest));return}
    let image;try{image=getImage()}catch{status.textContent='Zähler nicht verfügbar';return}
    if(!image){status.textContent=format(count(''));return}
