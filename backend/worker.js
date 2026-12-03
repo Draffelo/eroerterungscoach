@@ -32,7 +32,7 @@ export default {async fetch(req,env){
  const rewardAction=path.startsWith('/pilot/reward-');
  const {success}=await env.COACH_LIMIT.limit({key:(readOnly?'read:'+path+':':rewardAction?'reward:':'coach:')+user.id});
  if(!success)return reply({error:'Zu viele Anfragen. Bitte in einer Minute erneut versuchen.'},429);
- const cap=path==='/coach'?2200000:24000;
+ const cap=path==='/coach'||path==='/pilot/adaptive-student-submit'?2200000:24000;
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
  const raw=await req.text();if(raw.length>cap)return reply({error:'Anfrage zu groß.'},413);
  let p;try{p=JSON.parse(raw)}catch{return reply({error:'Ungültige Anfrage.'},400)}
