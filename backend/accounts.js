@@ -9,7 +9,7 @@ async function passwordHash(password,salt){
 function equal(a,b){const x=encoder.encode(a),y=encoder.encode(b);return x.length===y.length&&crypto.subtle.timingSafeEqual(x,y)}
 const validUser=v=>typeof v==='string'&&/^[a-z0-9._-]{3,32}$/.test(v);
 const validPassword=v=>typeof v==='string'&&v.length>=12&&v.length<=128;
-const validImageId=v=>typeof v==='string'&&/^(?:draft|attempt)-\d{1,2}-[0-2]-[a-zA-Z0-9-]{1,80}$/.test(v);
+const validImageId=v=>typeof v==='string'&&(/^(?:draft|attempt)-\d{1,2}-[0-2]-[a-zA-Z0-9-]{1,80}$/.test(v)||/^personal-\d{4}-\d{2}-\d{2}-[a-f0-9-]{36}$/i.test(v));
 const safeUser=u=>({id:u.id,username:u.username,displayName:u.display_name,role:u.role});
 async function makeUser(db,p,role){
  const username=String(p.username||'').trim().toLowerCase(),name=String(p.displayName||'').trim();
