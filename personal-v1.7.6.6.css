@@ -20,7 +20,7 @@ body:has(#personalDialog[open]){overflow:hidden}
 .personalTools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.personalTools button,.personalTools .filebutton{min-height:44px}.personalTools .filebutton{flex:1;text-align:center;padding:10px}.personalTools .primary{flex:1}.personalDelete{background:#fae9e9;color:#982b2b}
 .personalPreview{display:block;max-width:100%;max-height:70vh;object-fit:contain;margin:12px auto}.personalPreview[hidden]{display:none}
 .personalInkViewport{overflow:auto;max-height:65dvh;background:#e6ebf0;border:1px solid #dce4ec;padding:8px;overscroll-behavior:contain}
-.personalInk{display:block;max-width:none;height:auto;background-size:100% 100%;background-color:#fffefa;touch-action:pan-x pan-y;box-shadow:0 2px 6px #0002}
+.personalInk{display:block;max-width:none;height:auto;background-size:100% 100%;background-color:#fffefa;touch-action:none;box-shadow:0 2px 6px #0002}
 .personalTools button[aria-pressed=true]{background:#193b57;color:#fff}
 @media(prefers-reduced-motion:reduce){#personalDaily.personalAttention{animation:none}}
 @media(max-width:700px){#personalDaily .personalCard{padding:12px}.personalCardTitle{font-size:18px}.personalCardMeta{font-size:12px}.personalPanel{padding:12px}.personalEditorHeader h2{font-size:17px}.personalPanel h2{font-size:20px}.personalTools .primary{min-height:48px}}
