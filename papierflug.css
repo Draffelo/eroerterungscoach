@@ -1,0 +1,245 @@
+/* Papierflug — shared surfaces for the training desk, courses and writing tools. */
+:root {
+  --ink: #292451;
+  --muted: #605e77;
+  --violet: #5944b4;
+  --lilac: #eeeafa;
+  --cream: #fffdf6;
+  --apricot: #ffad79;
+  --line: #dfdbea;
+  --mint: #c8efda;
+  --card-shadow: 0 3px 0 #3027540b, 0 9px 26px #30275409;
+  --sky: #292451 url("./assets/papierflug.webp") center / cover no-repeat;
+  --display: ui-rounded, "Avenir Next", "Trebuchet MS", system-ui, sans-serif;
+  --desk: radial-gradient(ellipse at 2% 20%, #dcd7f47a, transparent 44%),
+          radial-gradient(ellipse at 96% 60%, #cceadd80, transparent 45%),
+          radial-gradient(#8e83b636 .8px, transparent .9px) 0 0 / 13px 13px, #f8f6fc;
+}
+body { color: var(--ink); background: var(--desk); min-height: 100vh; }
+h1, h2, h3, .campTileTitle, .personalCardTitle, .levelNumber { font-family: var(--display); }
+h1, h2, h3 { letter-spacing: -.025em; }
+button, .filebutton { color: var(--ink); background-color: var(--lilac); border-radius: 12px; }
+button:focus-visible, summary:focus-visible, .filebutton:focus-within,
+textarea:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid #8066e9; outline-offset: 3px;
+}
+button.primary, button.active, #workRevise, .resultShortcuts .reviseShortcut {
+  background: var(--violet); border-color: var(--violet); color: white; font-weight: 700;
+}
+button.primary { box-shadow: 0 3px 0 #39297c; }
+input:not([type=radio]):not([type=checkbox]):not([type=file]), textarea, select {
+  border-color: #bcb5ce; border-radius: 12px; color: var(--ink); background-color: #fffefb;
+}
+.muted, small, .learnMuted, .personalMuted, .writingCount { color: var(--muted); }
+button small { color: inherit; }
+.masthead {
+  background: #fffcf5; color: var(--ink); border-bottom: 1px solid #dcd5e6;
+  padding: 16px max(20px, calc((100% - 1232px)/2));
+}
+.brand { position: relative; flex: none; padding-left: 52px; }
+.brand::before, .brand::after { content: ""; position: absolute; }
+.brand::before {
+  top: 50%; left: 0; width: 40px; height: 40px; border-radius: 13px;
+  background: var(--ink); transform: translateY(-50%) rotate(-7deg); box-shadow: 2px 3px 0 #d9cdef;
+}
+.brand::after {
+  left: 8px; top: 50%; width: 26px; height: 25px; transform: translateY(-52%);
+  background: linear-gradient(147deg,#ffd693 48%,#ff976b 49% 62%,#ffeabe 63%);
+  clip-path: polygon(0 41%,100% 0,68% 96%,48% 65%,33% 83%,32% 58%);
+}
+.brand h1 { font-size: clamp(1.35rem,2.4vw,1.9rem); font-weight: 850; }
+.masthead .brand > div { color: var(--muted); font-size: .79rem; }
+.masthead .actions { justify-content: flex-end; gap: 6px; }
+.masthead button { background: white; border: 1px solid var(--line); font-size: .86rem; font-weight: 650; }
+.masthead #campOpen { background: var(--mint); color: #184d3e; border-color: #a4d5ba; }
+.masthead #shopOpen { background: #ffedb5; color: #69450e; border-color: #e7cd84; }
+.masthead #loginOpen { background: var(--ink); color: white; }
+.accountLabel { color: #554975; font-size: .85rem; }
+body > main { max-width: 1280px; grid-template-columns: minmax(205px,245px) minmax(0,1fr); align-items: start; gap: clamp(16px,2.5vw,36px); }
+.trainingRail {
+  background: var(--cream); border: 1px solid var(--line);
+  border-radius: 24px; padding: 20px; box-shadow: var(--card-shadow); min-width: 0;
+}
+.trainingRail h2 { margin: 0 0 12px; font-size: 1.4rem; }
+#count { color: var(--muted); font-size: .86rem; }
+#bar { accent-color: var(--violet); height: 10px; border: 0; border-radius: 99px; overflow: hidden; background: #e8e2f0; }
+#bar::-webkit-progress-bar { background: #e8e2f0; }
+#bar::-webkit-progress-value { background: var(--violet); border-radius: 99px; }
+#bar::-moz-progress-bar { background: var(--violet); border-radius: 99px; }
+#rewardStats {
+  position: relative; overflow: hidden; background: linear-gradient(125deg,#fff1ad,#ffd8a2);
+  border: 1px solid #e8c780; border-radius: 17px 17px 17px 5px; color: #593717; padding: 15px;
+}
+#rewardStats .level { display: inline-block; font-weight: 750; margin-top: 3px; }
+#rewardStats .dailyStars, .resultHeroStar, .resultDayStars { color: #97610f; }
+#nav { margin-top: 14px; }
+#nav button { border-radius: 8px 14px 14px 8px; border-left: 4px solid #c9bee9; }
+#nav button.active { background: var(--ink); border-left-color: var(--apricot); }
+.trainingDesk { min-width: 0; padding: 0; background: transparent; }
+.flightBanner {
+  isolation: isolate; overflow: hidden; position: relative; display: grid; align-items: center;
+  min-height: clamp(185px,17vw,236px); padding: clamp(20px,3vw,40px);
+  background: #292451; color: #fffdf6; border-radius: 26px 26px 26px 7px; box-shadow: var(--card-shadow);
+}
+.flightArt { position: absolute; inset: 0 0 0 38%; z-index: -1; background: var(--sky); background-position: 70% 54%; }
+.flightArt::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg,#292451,transparent 36%); }
+.flightCopy { max-width: 60%; }
+#day {
+  display: inline-block; width: fit-content; color: #352844; background: #ffd789; border-radius: 6px;
+  padding: 4px 9px; font-weight: 800; font-size: .73rem; letter-spacing: .08em; transform: rotate(-2deg);
+}
+#title { font-size: clamp(1.8rem,3.8vw,3.1rem); line-height: 1.04; margin: 14px 0 8px; text-wrap: balance; overflow-wrap: anywhere; }
+#topic { color: #f0eafa; font-weight: 500; font-size: clamp(.95rem,1.35vw,1.12rem); line-height: 1.4; margin: 0; }
+#dailyPlan { background: transparent; padding: 0; margin: 16px 2px 12px; color: var(--muted); font-size: .88rem; }
+#steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+#steps button { position: relative; border: 1px solid var(--line); padding: 9px; background: #fffdf9; color: var(--ink); font-weight: 700; }
+#steps button.active { background: #e6dcff; color: #453282; border: 1px solid #a68ddf; box-shadow: inset 0 -3px #a68ddf; }
+#steps button:disabled { opacity: 1; background: #f2eff5; color: #6a6475; border-style: dashed; }
+.trainingDesk .taskCard {
+  background: var(--cream); border: 1px solid #ded5c9; border-radius: 8px 22px 22px 22px;
+  padding: clamp(16px,2.4vw,28px); box-shadow: var(--card-shadow); position: relative; margin: 16px 0;
+}
+.taskCard #part { color: #6944a2; font-weight: 750; letter-spacing: .04em; }
+.taskCard .taskHeading { color: var(--ink); font-size: clamp(1.2rem,2vw,1.55rem); margin: 8px 0; }
+.taskCard #method { color: #443e55; line-height: 1.65; }
+#helpOpen { background: #e5f2e5; color: #305641; }
+#workLaunch, .photoEntry {
+  background: #e7e2fb; border: 1px solid #cfc4ed; padding: 18px; border-radius: 18px;
+}
+#workLaunch strong { font-family: var(--display); font-size: 1.17rem; }
+#workLaunch .muted { color: #54476e; }
+#workshopBox, #history, .dayfinish { border: 1px solid var(--line); border-radius: 15px; padding: 12px 16px; background: #fffdf7; }
+#personalDaily { border-radius: 18px; border-color: #dcac5c; background: #fff2c3; }
+#personalDaily .personalCard { border-radius: inherit; }
+.personalCoins, .levelStatus, .personalTransferStatus { border-radius: 99px; }
+#personalDaily[data-done=true] { background: #e0f3e7; }
+dialog { color: var(--ink); border-radius: 21px; box-shadow: 0 22px 90px #221b4433; }
+dialog::backdrop { background: #211b46a8; }
+#loginDialog::backdrop { background: #29234265; backdrop-filter: blur(4px); }
+body:has(main[hidden]) { background: radial-gradient(ellipse at 24% 85%,#d1caef,transparent 58%), var(--desk); }
+#loginDialog {
+  --login-art-width: 44%;
+  position: fixed; width: min(790px,94vw); border-radius: 25px; background: var(--cream);
+}
+#loginDialog[open] { display: grid; grid-template-columns: var(--login-art-width) 1fr; grid-template-rows: auto minmax(0,1fr); }
+.loginArtwork { grid-area: 1/1/3/2; background: var(--sky); background-position: 74% center; min-height: 355px; }
+#loginDialog .modalHeader {
+  grid-area: 1/2; padding: 25px 24px 0; color: var(--ink); background: transparent; border: none; align-items: flex-start;
+}
+#loginTitle { margin: 6px 0 0; font-size: clamp(1.35rem,3vw,1.85rem); overflow-wrap: anywhere; }
+#loginDialog .modalBody { grid-area: 2/2; padding: 2px 24px 24px; }
+#loginInfo { color: var(--muted); line-height: 1.5; }
+#loginForm label { font-weight: 650; }
+#loginForm input { margin-top: 5px; background: white; min-height: 46px; }
+#loginSubmit { min-height: 46px; }
+#loginDialog .closeX { width: 38px !important; height: 38px; min-width: 38px; min-height: 38px; }
+#learningDialog, #personalDialog, #pilotDialog, #adaptiveDialog,
+#workViewport, #inkViewport, .personalInkViewport { background: var(--desk); }
+.workHeader, .inktoolbar, #learningDialog .learnHeader, .personalEditorHeader, .adaptiveHeader {
+  color: #fff; background: linear-gradient(115deg,#28234f,#4c3a7d);
+}
+.workHeader button, .inktoolbar button, .learnHeader button, .personalEditorHeader button, .adaptiveHeader button { background-color: #f4edff; color: var(--ink); }
+.configHead, .modalHeader, .adminHeader, .modalFooter.actions, .configFooter, .adminFooter.actions, .workFooter, .inkfooter { background: var(--cream); }
+.configBody, .adminBody, #helpDialog .modalBody, #stats .modalBody { background: #faf8fd; }
+.configTabs button[aria-selected=true] { background: var(--lilac); color: #493282; box-shadow: inset 0 -3px var(--violet); }
+#modeOptions label:has(input:checked) { background: var(--lilac); border-color: #957bc9; }
+.adminrow, .adminTask, .personalHistoryAttempt, .personalGoalHistory, .adaptiveEvidence, .abilityEvidence, .campExercise {
+  margin: 7px 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px; background: #fffefb;
+}
+#adminDetail > details { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 13px; background: white; }
+#learningContent .learnPanel, .personalPanel, .adaptivePanel, #pilotDialog .pilotCard,
+#pilotAssignment, .pilotIntro, #pilotEditor, #pilotCalibration, #workCorrection .resultCard, .resultHero {
+  background-color: var(--cream); border-radius: 18px; box-shadow: var(--card-shadow); border-color: var(--line);
+}
+#learningContent .learnTile {
+  --tile-wash: #e5ddfa; --tile-accent: #69509c;
+  position: relative; overflow: hidden; isolation: isolate; min-width: 0; margin: 0;
+  padding: 22px; background: linear-gradient(130deg,var(--tile-wash),#fffdf9 85%);
+  color: var(--ink); border: 1px solid var(--tile-accent); border-radius: 20px 20px 20px 6px; box-shadow: var(--card-shadow);
+}
+#learningContent .learnTile:nth-child(3n+2) { --tile-wash: #d7efdf; --tile-accent: #52836b; }
+#learningContent .learnTile:nth-child(3n) { --tile-wash: #ffe5c0; --tile-accent: #ad7548; }
+#learningContent .learnTile::before {
+  content: ""; display: block; width: 30px; height: 23px; margin-bottom: 6px; background: var(--tile-accent);
+  clip-path: polygon(0 32%,100% 0,72% 100%,45% 67%,30% 86%,32% 56%);
+}
+#learningContent .campTileTitle { font-size: 1.2rem; }
+#learningContent .levelPanel[data-state=available] { border-left-color: #8a6acc; background: #fbf8ff; }
+#learningContent .levelPanel[data-state=done] { border-left-color: #4b9672; background: #f0faf2; }
+#learningContent .levelPanel[data-state=locked] { border-left-color: #b5afc3; background: #f3f1f5; }
+.levelNumber { background: var(--violet); border-radius: 50% 50% 50% 20%; }
+.learnSteps span[data-state=active] { background: var(--violet); }
+.personalHistoryStats > div { border-radius: 14px; background: var(--lilac); }
+.coinTotal { color: #875011; }
+.coinLine { padding: 13px 16px; border-radius: 16px; background: #ffedbd; }
+#learningContent .vasRow { padding: 14px; margin: 8px 0; border: 1px solid var(--line); border-radius: 14px; background: white; }
+#statsbody .metric { padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 13px; background: white; }
+#workPage:not(:has(#workCorrection:not([hidden]))) {
+  background: var(--cream); border: 1px solid #ddd6c9; border-radius: 8px 16px 16px 8px;
+  padding: clamp(14px,3vw,32px); box-shadow: 0 3px 0 #e7dfd1, 0 5px 0 white, 0 10px 22px #33284b19;
+}
+#workStage { padding-block: 18px; }
+#workEditor label { color: var(--ink); font-family: var(--display); font-size: 1.25rem; }
+#workEditor textarea, .personalPanel textarea, #learningContent textarea, #pilotDialog textarea {
+  --rule-height: 1.95rem;
+  background-color: #fffdf4;
+  background-image: linear-gradient(to right,transparent 22px,#e6a8a485 22px 24px,transparent 24px),
+    repeating-linear-gradient(to bottom,transparent 0 calc(var(--rule-height) - 1px),#aec1d078 calc(var(--rule-height) - 1px) var(--rule-height));
+  background-position: 0 0, 0 .35rem; background-attachment: local;
+  border: 1px solid #d9d2c4; border-radius: 5px 12px 12px 5px;
+  font: 1.09rem/var(--rule-height) Georgia, "Times New Roman", serif;
+  padding: .35rem 16px 1rem 35px; color: #2e2a41; caret-color: var(--violet);
+}
+#workEditor textarea { min-height: clamp(245px,44vh,540px); }
+#workEditor textarea::placeholder, .personalPanel textarea::placeholder { color: #776d74; }
+#inkPage, .personalInk { box-shadow: 0 4px 0 #dad1be, 0 12px 24px #32244022; }
+#workCorrection .paper, #pilotDialog .pilotPaper { background-color: #fffdf4; border-color: #d7cebe; box-shadow: 0 3px 0 #e9e1d1; }
+#workCorrection .papertext, .pilotPaperText { font-family: Georgia, "Times New Roman", serif; }
+#workCorrection .papermargin { background-color: #fff1ed; }
+#workCorrection .resultHero, .courseResultHero, .personalFeedback[data-result=passed] { border-top-color: #39886b; }
+#workCorrection .resultHero.resultRetry, .courseResultHero[data-result=retry] { border-top-color: #bb7b35; }
+@keyframes lift-card { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+@keyframes drift-paper { from { transform: scale(1.015) translateY(0); } to { transform: scale(1.04) translateY(-2px); } }
+@keyframes star-pop { 0% { transform: scale(.86) rotate(-5deg); } 70% { transform: scale(1.08) rotate(2deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .flightArt { animation: drift-paper 4s ease-in-out 2 alternate; }
+  dialog[open] > .modalBody, .taskCard, .learnGrid, .personalPanel, .resultHero { animation: lift-card .26s ease-out; }
+  .resultHeroStar span, .dayfinish h3 { animation: star-pop .48s ease-out; }
+  button, .filebutton { transition: background-color .16s, box-shadow .16s, translate .16s; }
+  @media (hover: hover) {
+    button:not(:disabled):hover, .filebutton:not([aria-disabled=true]):hover { translate: 0 -1px; box-shadow: 0 3px 8px #33274d22; }
+  }
+}
+@media (max-width: 900px) and (min-width: 701px) {
+  .masthead { align-items: flex-start; flex-direction: column; }
+  .masthead .actions { justify-content: flex-start; }
+}
+@media (max-width: 700px) {
+  body > main { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  main > .trainingDesk { padding: 0; }
+  .masthead .actions { margin: 0; }
+  .brand { padding-left: 47px; }
+  main > .trainingRail { padding: 12px; border-radius: 16px; }
+  #mobileDayToggle { background: #eee8ff; color: var(--ink); border-radius: 10px; }
+  .flightBanner { min-height: 160px; padding: 18px 16px; border-radius: 19px 19px 19px 6px; }
+  .flightCopy { max-width: 68%; }
+  .flightArt { left: 42%; background-position: 70% 50%; }
+  .flightArt::after { background: linear-gradient(90deg,#292451 0%,#29245192 25%,transparent 65%); }
+  #title { font-size: clamp(1.5rem,5.8vw,2.1rem); }
+  #topic { font-size: .94rem; }
+  #dailyPlan { margin: 12px 2px; }
+  #learningContent .learnTile { padding: 16px; }
+  #workStage { padding-block: 8px; }
+}
+@media (max-width: 600px) {
+  #loginDialog[open] { display: flex; flex-direction: column; }
+  .loginArtwork { order: -1; min-height: 0; flex: 0 1 clamp(76px,21dvh,168px); background-position: 68% 50%; }
+  #loginDialog .modalHeader { padding: 12px 18px 0; }
+  #loginDialog .modalBody { padding: 0 18px 20px; }
+  #loginDialog .closeX { position: absolute; right: 12px; top: 12px; }
+  #learningContent .vasRow { padding: 10px; }
+}
+@media (max-height: 540px) {
+  .loginArtwork { min-height: 0; }
+  #loginDialog .modalBody { overflow-y: auto; }
+}
