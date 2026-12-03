@@ -43,7 +43,7 @@ export function goalStates(history,diagnoses){
   }
   const confirmed=!!confirmedAt&&weakAfter<2;
   const lastTwo=decisive.slice(-2);
-  const repeated=lastTwo.length===2&&lastTwo.every(x=>x.outcome==='weak');
+  const repeated=lastTwo.length===2&&lastTwo.every(x=>x.outcome==='weak')||decisive.slice(-5).filter(x=>x.outcome==='weak').length>=2;
   const latestLevel=Math.max(0,stages.indexOf(last?.exercise.stage||items.at(-1).exercise.stage));
   let nextLevel=latestLevel,status='practicing';
   if(confirmed)status='confirmed';
@@ -76,6 +76,6 @@ export function validateProgression(e,candidates,history){
  if(history.some(h=>norm(h.exercise.material)===norm(e.material)||norm(h.exercise.task)===norm(e.task)&&norm(h.exercise.topic)===norm(e.topic)))throw Error('Diese Übung wurde bereits gestellt.');
  return e;
 }
-export function historySummary(history,goals,today){
- return {counts:{generated:history.length,passed:history.filter(h=>h.status==='passed').length,attempted:history.filter(h=>h.status==='attempted').length,expired:history.filter(h=>h.day<today&&h.status==='unattempted').length,coins:history.reduce((s,h)=>s+h.coins,0)},goals,items:history.slice().reverse().map(h=>({day:h.day,title:h.exercise.title,label:h.exercise.label,goal:h.exercise.goal,stage:h.exercise.stage,topic:h.exercise.topic,material:h.exercise.material,task:h.exercise.task,status:h.status==='unattempted'?(h.day===today?'open':'expired'):h.status,coins:h.coins,attempts:h.attempts.map(a=>({at:a.at,answer:a.answer,feedback:a.feedback}))}))};
+export function historySummary(history,goals,today,offset=0){
+ return {counts:{generated:history.length,passed:history.filter(h=>h.status==='passed').length,attempted:history.filter(h=>h.status==='attempted').length,expired:history.filter(h=>h.day<today&&h.status==='unattempted').length,coins:history.reduce((s,h)=>s+h.coins,0)},goals,nextOffset:offset+30<history.length?offset+30:null,items:history.slice().reverse().slice(offset,offset+30).map(h=>({day:h.day,title:h.exercise.title,label:h.exercise.label,goal:h.exercise.goal,stage:h.exercise.stage,topic:h.exercise.topic,material:h.exercise.material,task:h.exercise.task,status:h.status==='unattempted'?(h.day===today?'open':'expired'):h.status,coins:h.coins,attempts:h.attempts.map(a=>({at:a.at,answer:a.answer,feedback:a.feedback}))}))};
 }
