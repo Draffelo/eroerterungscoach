@@ -31,7 +31,7 @@
    render();
    if(f.exercise&&!f.achieved&&!animated){animated=true;root.classList.remove('personalAttention');void root.offsetWidth;root.classList.add('personalAttention')}
    if(!f.exercise&&f.pending&&!askedDiagnosis){askedDiagnosis=true;window.dispatchEvent(new Event('coach:adaptive-needs-diagnosis'))}
-  }catch(e){if(auth===token)render(e.message)}finally{loading=false;if(!result?.exercise&&!root.hidden&&!root.querySelector('button')&&root.querySelector('.personalMuted')?.textContent?.includes('vorbereitet'))render();if(refreshPending){refreshPending=false;if(!result?.exercise)load()}}
+  }catch(e){loading=false;if(auth===token)render(e.message)}finally{loading=false;if(!result?.exercise&&!root.hidden&&!root.querySelector('button')&&root.querySelector('.personalMuted')?.textContent?.includes('vorbereitet'))render();if(refreshPending){refreshPending=false;if(!result?.exercise)load()}}
  }
  async function send(){if(!allowed()||sending||!result?.exercise||result.achieved||draft.trim().length<5)return;sending=true;request=request||crypto.randomUUID();render();const auth=token;
   try{const f=await api('adaptive-student-submit',{day:result.day,answer:draft.trim(),requestId:request});if(auth!==token||!allowed())return;result=f;request=null;editing=false;draft=f.latest?.answer||draft;sending=false;render();root.scrollIntoView({block:'start',behavior:'smooth'})}
