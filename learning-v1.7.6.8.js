@@ -179,16 +179,16 @@
  async function load(which){
   if(busy||!canLearn())return;home=which;const g=session;busy=true;setView(which,({abilities:'Mein Fähigkeitsstand',camp:'Trainingslager',shop:'Münzshop'})[which]);add(root,'p','Wird geladen …');const errors=[];
   try{
-   if(which==='abilities'){diagnosisError='';profile=await fetchProfile();if(alive(g)){renderAbilities();if(!isAdmin())for(const item of profile.pending||[])queueDiagnosis(item.key)}}
+   if(which==='abilities'){diagnosisError='';profile=await fetchProfile();if(alive(g)){renderAbilities();if(!isAdmin())for(const item of [...(profile.pending||[]),...(profile.pendingTransfer||[])])queueDiagnosis(item.key,false,!!item.firstOnly)}}
    else if(which==='camp'){const jobs=await Promise.allSettled([fetchProfile(),api('courses-progress'),api('rewards')]);if(!alive(g))return;if(jobs[0].status==='fulfilled')profile=jobs[0].value;else errors.push(jobs[0].reason.message);if(jobs[1].status==='fulfilled')courses=jobs[1].value.courses||{};else errors.push(jobs[1].reason.message);if(jobs[2].status==='fulfilled')wallet=jobs[2].value;else{wallet=null;errors.push(jobs[2].reason.message)}renderCamp()}
    else {wallet=await api('rewards');if(alive(g))renderShop()}
    if(alive(g)&&errors.length)status(errors.join(' · '))
   }catch(e){if(alive(g)){root.replaceChildren();add(root,'p',e.message);button(root,'Erneut versuchen',()=>load(which))}}finally{busy=false}
  }
  const delay=ms=>new Promise(r=>setTimeout(r,ms));
- function queueDiagnosis(key,changed=false){
+ function queueDiagnosis(key,changed=false,firstOnly=false){
   if(isAdmin()||!canLearn()||!token)return diagnosisQueue;
-  const auth=token,job=auth+':'+key;
+  const auth=token,job=auth+':'+key+(firstOnly?':first':'');
   if(pendingKeys.has(job)){if(changed)dirtyKeys.add(job);return diagnosisQueue}
   pendingKeys.add(job);
   diagnosisQueue=diagnosisQueue.catch(()=>{}).then(async()=>{
@@ -200,10 +200,10 @@
      await delay(Math.max(0,12000-(Date.now()-lastDiagnosisStart)));
      if(!sameAccount())return;
      lastDiagnosisStart=Date.now();
-     try{await api('student-assess',{key})}catch(e){
+     try{await api('student-assess',{key,firstOnly})}catch(e){
       if(e.status!==429)throw e;
       await delay(65000);if(!sameAccount())return;
-      lastDiagnosisStart=Date.now();await api('student-assess',{key});
+      lastDiagnosisStart=Date.now();await api('student-assess',{key,firstOnly});
      }
     }while(dirtyKeys.has(job)&&sameAccount());
     if(sameAccount())window.dispatchEvent(new Event('coach:diagnosis-saved'));
@@ -220,6 +220,6 @@
  $('learningOpen').onclick=()=>open('abilities');$('campOpen').onclick=()=>open('camp');$('shopOpen').onclick=()=>open('shop');
  window.addEventListener('coach:writing-saved',e=>{if(/^(?:[0-9]|1[0-3])-[0-2]$/.test(e.detail?.key||''))queueDiagnosis(e.detail.key,true)});
  $('learningBack').onclick=()=>{if(busy)return;if(view==='ability')renderAbilities();else if(view==='course')load('camp');else if(view==='exercise'||view==='correction')renderCourse(active);else load(home)};
- window.addEventListener('coach:adaptive-needs-diagnosis',async()=>{if(isAdmin()||!canLearn()||!token)return;const auth=token;try{const p=await api('student-abilities');if(auth===token)for(const item of p.pending||[])queueDiagnosis(item.key)}catch{}});
+ window.addEventListener('coach:adaptive-needs-diagnosis',async()=>{if(isAdmin()||!canLearn()||!token)return;const auth=token;try{const p=await api('student-abilities');if(auth===token)for(const item of [...(p.pending||[]),...(p.pendingTransfer||[])])queueDiagnosis(item.key,false,!!item.firstOnly)}catch{}});
  $('learningClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{session++;root.replaceChildren();profile=null;courses={};wallet=null;pending=null;drafts.clear()});
 })();
