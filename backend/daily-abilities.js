@@ -50,18 +50,19 @@ export async function loadAbilityProfile(db,userId){
  const rows=await db.prepare('SELECT request_id,feedback_json FROM coach_language_course_attempts WHERE user_id=? AND course_id=?').bind(userId,STORE).all();
  const cache=new Map(rows.results.map(r=>[r.request_id,JSON.parse(r.feedback_json)]));
  const diagnosed=ts=>ts.filter(t=>cache.has(t.hash)).map(t=>({key:t.key,topic:t.topic,at:t.at,planning:t.planning,revision:t.revision,...cache.get(t.hash)}));
- return {profile:summarizeAbilities(texts,cache),diagnoses:diagnosed(texts),transferDiagnoses:diagnosed(firstTexts)};
+ const profile=summarizeAbilities(texts,cache);
+ const pass=await db.prepare("SELECT MIN(created_at) AS first_pass FROM coach_language_course_attempts WHERE user_id=? AND course_id='adaptive-attempt-v1' AND json_extract(feedback_json,'$.achieved')=1").bind(userId).first();
+ // Backfill only potentially relevant first drafts submitted after the first successful personal exercise.
+ profile.pendingTransfer=pass?.first_pass?firstTexts.filter(t=>!t.planning&&t.at>pass.first_pass&&!cache.has(t.hash)&&!texts.some(x=>x.hash===t.hash)).map(t=>({key:t.key,topic:t.topic,firstOnly:true})):[];
+ return {profile,diagnoses:diagnosed(texts),transferDiagnoses:diagnosed(firstTexts)};
 }
 export async function abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall){
  if(user.role!=='student'||!canUseLearning(user))return reply({error:'Lernbereich nicht freigegeben.'},403);
  const db=env.COACH_DB;
  try{
+  if(path==='/pilot/student-abilities')return reply((await loadAbilityProfile(db,user.id)).profile);
   const row=await db.prepare('SELECT state_json FROM coach_progress WHERE user_id=?').bind(user.id).first();
-  const texts=await Promise.all(dailyTexts(JSON.parse(row?.state_json||'{}')).map(async t=>({...t,hash:await fingerprint(t)})));
-  if(path==='/pilot/student-abilities'){
-   const rows=await db.prepare('SELECT request_id,feedback_json FROM coach_language_course_attempts WHERE user_id=? AND course_id=?').bind(user.id,STORE).all();
-   return reply(summarizeAbilities(texts,new Map(rows.results.map(r=>[r.request_id,JSON.parse(r.feedback_json)]))));
-  }
+  const texts=await Promise.all(dailyTexts(JSON.parse(row?.state_json||'{}'),p.firstOnly===true).map(async t=>({...t,hash:await fingerprint(t)})));
   if(path!=='/pilot/student-assess')return reply({error:'Unbekannte Aktion.'},404);
   const t=texts.find(x=>x.key===p.key);if(!t)return reply({skipped:true});
   const old=await db.prepare('SELECT id FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(user.id,STORE,t.hash).first();if(old)return reply({saved:true,cached:true});
