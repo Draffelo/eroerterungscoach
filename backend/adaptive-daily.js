@@ -150,7 +150,7 @@ export async function studentAdaptiveRoute(path,p,user,env,reply,chooseModel,par
   if(path==='/pilot/adaptive-student-today'){
    if(row)return reply(await state(row));
    const data=await sourceData(db,'student',user.id);
-   if(data.profile.pendingTransfer?.length)return reply({day,exercise:null,pending:data.profile.pendingTransfer.length+(data.profile.pending?.length||0),analyzed:data.profile.analyzed,insufficient:true});
+   if(data.profile.pendingTransfer?.length||data.profile.pending?.length)return reply({day,exercise:null,pending:(data.profile.pendingTransfer?.length||0)+(data.profile.pending?.length||0),analyzed:data.profile.analyzed,insufficient:true});
    const plan=adaptivePlan(candidateProfile(data.diagnoses,data.profile.abilities,data.progress),data.history||[],data.transferDiagnoses||[]);
    const candidates=plan.candidates;
    if(!candidates.length)return reply({day,exercise:null,pending:data.profile.pending?.length||0,analyzed:data.profile.analyzed,insufficient:true});
