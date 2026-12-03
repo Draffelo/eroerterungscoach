@@ -41,6 +41,14 @@ export function summarizeAbilities(texts,cache){
  const patterns=buildLanguageProfile(synthetic).patterns;
  return {abilities,patterns,analyzed:assessed.length,textCount:texts.length,pending:texts.filter(t=>!cache.has(t.hash)).map(t=>({key:t.key,topic:t.topic,day:t.day+1,part:t.part+1})),lastUpdate:sorted.at(-1)?.at||null};
 }
+// Read exactly the current saved task versions and their existing diagnostic records.
+export async function loadAbilityProfile(db,userId){
+ const row=await db.prepare('SELECT state_json FROM coach_progress WHERE user_id=?').bind(userId).first();
+ const texts=await Promise.all(dailyTexts(JSON.parse(row?.state_json||'{}')).map(async t=>({...t,hash:await fingerprint(t)})));
+ const rows=await db.prepare('SELECT request_id,feedback_json FROM coach_language_course_attempts WHERE user_id=? AND course_id=?').bind(userId,STORE).all();
+ const cache=new Map(rows.results.map(r=>[r.request_id,JSON.parse(r.feedback_json)]));
+ return {profile:summarizeAbilities(texts,cache),diagnoses:texts.filter(t=>cache.has(t.hash)).map(t=>({key:t.key,topic:t.topic,at:t.at,planning:t.planning,revision:t.revision,...cache.get(t.hash)}))};
+}
 export async function abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall){
  if(user.role!=='student'||!canUseLearning(user))return reply({error:'Lernbereich nicht freigegeben.'},403);
  const db=env.COACH_DB;
