@@ -59,6 +59,11 @@ export async function accountRoute(req,env,path,reply){
  }
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
  if(path==='/account/logout'){await db.prepare('DELETE FROM coach_sessions WHERE token_hash=?').bind(await digest(req.headers.get('Authorization').slice(7))).run();return reply({ok:true})}
+ if(path==='/account/student-profile'){
+  if(user.role!=='student')return reply({error:'Kein Zugriff.'},403);
+  const row=await db.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(user.id).first();
+  return reply({profile:row||{grade:null,difficulty:'adaptive'},knowledgeVersion:'2.0.0'});
+ }
  if(path==='/account/state')return reply(parseState(await stateRow(db,user.id)));
  if(path==='/account/save'){
   if(!validState(p.state)||!Number.isInteger(p.revision)||!Number.isInteger(p.epoch))return reply({error:'Ungültiger Lernstand.'},400);
