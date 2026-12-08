@@ -1,3 +1,4 @@
+import {bayernRoute} from './bayern-workshop.js';
 import {adaptiveRoute} from './adaptive-daily.js';
 import {abilityRoute} from './daily-abilities.js';
 import {rewardRoute} from './rewards.js';
@@ -100,6 +101,8 @@ export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
  if(path==='/pilot/student-abilities'||path==='/pilot/student-assess')return abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(['/pilot/rewards','/pilot/reward-add','/pilot/reward-disable','/pilot/reward-decide','/pilot/reward-redeem'].includes(path))return rewardRoute(path,p,user,env,reply);
  if(user.role!=='admin')return reply({error:'Die Testwerkstatt ist nur für Administratoren verfügbar.'},403);
+ if(path.startsWith('/pilot/bayern-'))return bayernRoute(path,p,user,env,reply,chooseModel,params,modelCall);
+ if(['/pilot/catalog','/pilot/open','/pilot/calibrate','/pilot/submit','/pilot/expert'].includes(path))return reply({error:'Die bisherige Argument-Werkstatt wurde durch Didaktik Bayern ersetzt. Bitte die Seite neu laden.'},410);
  if(path.startsWith('/pilot/language-'))return languagePilotRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  const db=env.COACH_DB;
  try{
