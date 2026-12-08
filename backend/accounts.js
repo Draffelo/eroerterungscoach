@@ -94,6 +94,16 @@ export async function accountRoute(req,env,path,reply){
  }
  if(path==='/admin/create'){const u=await makeUser(db,p,'student');return reply({user:u})}
  const target=await db.prepare("SELECT id,username,display_name,role FROM coach_users WHERE id=? AND role='student'").bind(String(p.userId||'')).first();if(!target)return reply({error:'Nutzer nicht gefunden.'},404);
+ if(path==='/admin/student-profile'){
+  if(p.profile===undefined){
+   const row=await db.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(target.id).first();
+   return reply({profile:row||{grade:null,difficulty:'adaptive'},knowledgeVersion:'2.0.0'});
+  }
+  const v=p.profile;
+  if(!v||!Number.isInteger(v.grade)||v.grade<8||v.grade>13||!['adaptive','grade','advanced'].includes(v.difficulty))return reply({error:'Ungültiges Schülerprofil.'},400);
+  await db.prepare('INSERT INTO coach_student_profiles(user_id,grade,difficulty) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET grade=excluded.grade,difficulty=excluded.difficulty,updated_at=CURRENT_TIMESTAMP').bind(target.id,v.grade,v.difficulty).run();
+  return reply({profile:{grade:v.grade,difficulty:v.difficulty},knowledgeVersion:'2.0.0'});
+ }
  if(path==='/admin/detail')return reply({user:safeUser(target),...parseState(await stateRow(db,target.id))});
  if(path==='/admin/reset'){
   if(p.confirm!==target.username)return reply({error:'Bestätigung fehlt.'},400);
