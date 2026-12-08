@@ -32,14 +32,14 @@ export async function bayernRoute(path,p,user,env,reply,chooseModel,params,model
     if(typeof c.student_text!=='string'){
      // No submission exists. Never invent a score or pass it to the model.
      const status='nicht_beurteilbar';
-     return reply({caseId:c.id,expectedLevel:c.target_level,expectedStatus:c.status,actualLevel:null,actualStatus:status,match:c.status===status&&c.target_level===null,systemCheck:true,model:null,answer:null,feedback:null});
+     return reply({version:ASSESSMENT_VERSION,caseId:c.id,expectedLevel:c.target_level,expectedStatus:c.status,actualLevel:null,actualStatus:status,match:c.status===status&&c.target_level===null,systemCheck:true,model:null,answer:null,feedback:null});
     }
     const task=c.task_ref?tasks.find(t=>t.id===c.task_ref):{id:'cal-'+c.id,form:'Isolierte Kompetenzübung',student_task:casesInstruction[c.competency_ids[0]],grades:c.grades,competency_ids:c.competency_ids,materials:[],task_tags:[]};
     if(!task||!validText(task.student_task,6000))throw Error('Referenzauftrag fehlt.');
     const s=gradingContext(docs,task,c.grades[0],{only:c.competency_ids});
     const result=await assessText(env,s,c.student_text,null,routeFor(s),params,modelCall,{calibration:true});
     const v=result.feedback.criteria[0];
-    return reply({caseId:c.id,expectedLevel:c.target_level,expectedStatus:c.status,actualLevel:v.level,actualStatus:v.status,match:c.target_level===v.level&&c.status===v.status,systemCheck:false,answer:c.student_text,referenceReason:c.reason,task:publicTask(s),...result});
+    return reply({version:ASSESSMENT_VERSION,caseId:c.id,expectedLevel:c.target_level,expectedStatus:c.status,actualLevel:v.level,actualStatus:v.status,match:c.target_level===v.level&&c.status===v.status,systemCheck:false,answer:c.student_text,referenceReason:c.reason,task:publicTask(s),...result});
    }
    const task=tasks.find(t=>t.id===p.taskId&&t.grades.includes(p.grade));
    if(!task)return reply({error:'Unbekannte Aufgabe oder unpassende Jahrgangsstufe.'},400);
