@@ -58,7 +58,7 @@ export function resolveDailyTask(p){
   const ids=profiles[v][d][q].split(' ').map(x=>'K'+x);
   const tags=['training','begruenden'];if(t.planning)tags.push('plan');if(ids.includes('K05'))tags.push('gegenposition');if(ids.includes('K06')||ids.includes('K07'))tags.push('urteil');if(ids.includes('K08'))tags.push('dialektisch');if(ids.includes('K10'))tags.push('sprache');if(ids.includes('K11'))tags.push('norm');if(ids.includes('K12'))tags.push('material');if(ids.includes('K01')&&ids.includes('K09'))tags.push('einstieg');
   // The legacy Umfrage data are fully included in the actual daily task/prior; never invent external materials.
-  return {id:v+'-'+d+'-'+q,student_task:t.task,topic:p.topic,planning:t.planning,competency_ids:ids,task_tags:tags,materials:[],form:t.planning?'Stichpunkt-/Planungsübung':'Schreibübung'};
+  return {id:v+'-'+d+'-'+q,student_task:t.task,topic:p.topic,planning:t.planning,competency_ids:ids,task_tags:tags,materials:v==='legacy'&&d===11?[{id:'U1',label:'Fiktive Umfrage aus der vorherigen Teilaufgabe',access:'inline',text:dailyCurriculum.legacy[11].tasks[0].task}]:[],form:t.planning?'Stichpunkt-/Planungsübung':'Schreibübung'};
  }
  throw Error('Arbeitsauftrag stimmt nicht mit dem gespeicherten Lehrgang überein. Bitte Seite neu laden.');
 }
@@ -71,7 +71,7 @@ export function formatDaily(g,context,answer,route){
  const groups=new Map();
  for(const x of competencyRatings){if(x.points===null)continue;const category=legacyCategories[x.competency_id];if(!category||(context.task.planning&&category==='Sprache'))continue;const a=groups.get(category)||[];a.push(x);groups.set(category,a)}
  const scores=[...groups].map(([category,a])=>{const mean=a.reduce((n,x)=>n+x.points,0)/a.length;return {category,points:mean>=90?2:mean>=25?1:0,reason:a.map(x=>x.reason).join(' ')}});
- const edits=f.language_errors.map(x=>({original:x.quote,replacement:x.correction,context:x.quote,kind:x.category==='spelling'?'R':x.category==='punctuation'?'K':'A',reason:x.explanation}));
+ const edits=f.language_errors.map(x=>({original:x.quote,replacement:x.correction,context:x.quote,kind:x.category==='spelling'?'R':x.category==='punctuation'?'K':'A',reason:x.category==='grammar'?'Grammatikfehler: '+x.explanation:x.explanation}));
  const styleFeedback=f.style_suggestions.map(x=>({kind:'Wortwahl',original:x.quote,alternative:x.alternative,reason:x.reason}));
  for(const x of f.style_suggestions)edits.push({original:x.quote,replacement:x.alternative,context:x.quote,kind:'A',reason:x.reason});
  const source=g.transcript??answer;
@@ -79,7 +79,15 @@ export function formatDaily(g,context,answer,route){
  let corrected=source;const positions=[];
  for(const x of edits.filter(x=>['R','K'].includes(x.kind))){const i=source.indexOf(x.original);if(i>=0&&source.indexOf(x.original,i+1)<0)positions.push({i,...x})}
  let boundary=source.length;for(const x of positions.sort((a,b)=>b.i-a.i)){if(x.i+x.original.length>boundary)continue;corrected=corrected.slice(0,x.i)+x.replacement+corrected.slice(x.i+x.original.length);boundary=x.i}
- return {assessmentVersion:ASSESSMENT_VERSION,knowledgeVersion:context.kb_version,grade:context.grade,qualityScore:f.total,competencyRatings,passed:c.fulfilled,standard:c.standard,strength:c.strength,improve:c.improve,question:c.fulfilled?'':c.question,language:{corrected,notes:f.language_errors.map(x=>x.quote+' → '+x.correction+': '+x.explanation),edits},scores,styleFeedback,model:g.model,modelCategory:route.category,usage:g.usage,...(g.transcript!==undefined?{transcript:g.transcript,readable:true,imageMarks:g.imageMarks}:{})};
+ return {assessmentVersion:ASSESSMENT_VERSION,knowledgeVersion:context.kb_version,grade:context.grade,qualityScore:f.total,competencyRatings,passed:c.fulfilled,standard:c.standard,strength:c.strength,improve:c.improve,question:c.fulfilled?'':c.question,language:{corrected,notes:f.language_errors.map(x=>x.quote+' → '+x.correction+': '+x.explanation),edits},scores,styleFeedback,model:g.model,modelCategory:route.category,usage:g.usage,...(g.transcript!==undefined?{transcript:g.transcript,readable:true,imageMarks:g.imageMarks.filter(m=>edits.some(x=>x.original===m.original&&x.replacement===m.replacement&&x.kind===m.kind))}:{})};
+}
+// Provisional task-oriented weights: language matters, but argument quality is not displaced by spelling.
+export function dailyWeights(task){
+ const ids=task.competency_ids,language=ids.filter(id=>id==='K10'||id==='K11'),content=ids.filter(id=>!language.includes(id));
+ const split=(keys,total)=>Object.fromEntries(keys.map((id,i)=>[id,Math.floor(total/keys.length)+(i<total%keys.length?1:0)]));
+ if(task.planning||!language.length||!content.length)return split(ids,100);
+ const weights=Object.fromEntries(language.map(id=>[id,id==='K10'?20:10]));
+ return {...split(content,100-Object.values(weights).reduce((a,b)=>a+b,0)),...weights};
 }
 export async function assessDaily(p,user,env,reply,chooseModel,params,modelCall){
  let task;try{task=resolveDailyTask(p)}catch(e){return reply({error:e.message},400)}
@@ -87,7 +95,7 @@ export async function assessDaily(p,user,env,reply,chooseModel,params,modelCall)
  const grade=profile?.grade??10;
  const docs=await loadKnowledge(env.COACH_DB);
  const tags=[...task.task_tags,...(p.image?['handschrift']:[])];
- const context={...buildDidacticContext(docs,{grade,competencyIds:task.competency_ids,taskTags:tags,purpose:'assessment'}),task,weights:Object.fromEntries(task.competency_ids.map(id=>[id,1])),assessment_version:ASSESSMENT_VERSION};
+ const context={...buildDidacticContext(docs,{grade,competencyIds:task.competency_ids,taskTags:tags,purpose:'assessment'}),task,weights:dailyWeights(task),assessment_version:ASSESSMENT_VERSION};
  const route=chooseModel('/coach',{...p,extended:true},env);
  // Explicit central admin choices remain authoritative; Sol is the default for new assessments.
  if(!p.models?.[route.category])route.model='gpt-6.2-sol';
