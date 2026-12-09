@@ -36,14 +36,25 @@ export function nativeTransfer(profile){
  }
  return [...byTask.values()].sort((a,b)=>a.at.localeCompare(b.at)||a.key.localeCompare(b.key));
 }
-function transferState(e,passedAt,diagnoses){
- const known=new Set([...(e.baseline?.keys||[]),...(e.evidence||[]).map(x=>x.key)]),seen=new Set(),positive=new Set(),negative=new Set(),observations=[];
- let confirmedAt=null,relapsed=false;
- for(const d of diagnoses){
-  if(!passedAt||d.at<=passedAt||known.has(d.key)||seen.has(d.key))continue;
-  const r=d.ratings.find(x=>x.id===e.ability);if(!r)continue;seen.add(d.key);
+function transferState(passes,fallback,diagnoses){
+ let known=new Set(),anchor=null,confirmedAt=null,relapsed=false,cycle=0;
+ const seen=new Set(),positive=new Set(),negative=new Set(),observations=[];
+ const events=[...passes.map(h=>({at:h.passedAt,pass:h.exercise})),...diagnoses.map(d=>({at:d.at,diagnosis:d}))].sort((a,b)=>a.at.localeCompare(b.at)||Number(!!b.pass)-Number(!!a.pass));
+ for(const event of events){
+  if(event.pass){
+   // Further successful practice must not erase already demonstrated transfer.
+   // A new practice cycle starts only after repeated weakness or before the first proof.
+   if(!anchor||negative.size>=2||relapsed){
+    anchor=event.at;cycle++;confirmedAt=null;relapsed=false;positive.clear();negative.clear();
+    known=new Set([...(event.pass.baseline?.keys||[]),...(event.pass.evidence||[]).map(x=>x.key)]);
+   }
+   continue;
+  }
+  const d=event.diagnosis;
+  if(!anchor||d.at<=anchor||known.has(d.key)||seen.has(d.key))continue;
+  const r=d.ratings.find(x=>x.id===fallback.ability);if(!r)continue;seen.add(d.key);
   const outcome=r.points>=75?'clear':'weak';
-  observations.push({key:d.key,topic:d.topic,topicGroup:d.topicGroup,at:d.at,outcome,points:r.points,quote:r.quote,reason:r.reason});
+  observations.push({key:d.key,topic:d.topic,topicGroup:d.topicGroup,at:d.at,outcome,points:r.points,quote:r.quote,reason:r.reason,cycle});
   if(outcome==='clear'){
    negative.clear();positive.add(d.topicGroup);
    if(positive.size>=2){confirmedAt=d.at;relapsed=false}
@@ -52,7 +63,7 @@ function transferState(e,passedAt,diagnoses){
    if(negative.size>=2){if(confirmedAt)relapsed=true;confirmedAt=null}
   }
  }
- return {observations,confirmedAt,relapsed,repeat:negative.size>=2,progress:confirmedAt?2:Math.min(positive.size,2),weakTopics:negative.size};
+ return {observations,confirmedAt,relapsed,repeat:negative.size>=2,progress:confirmedAt?2:Math.min(positive.size,2),weakTopics:negative.size,cycle};
 }
 export function nativeGoalStates(history,diagnoses){
  const groups=new Map();
@@ -60,7 +71,7 @@ export function nativeGoalStates(history,diagnoses){
  return [...groups].map(([id,items])=>{
   items=items.slice().sort((a,b)=>a.day.localeCompare(b.day));
   const attempted=items.filter(h=>h.status!=='unattempted'),last=attempted.at(-1),latest=items.at(-1),pass=attempted.filter(h=>h.passedAt).at(-1);
-  const t=transferState(pass?.exercise||latest.exercise,pass?.passedAt,diagnoses),level=Math.max(0,stages.indexOf((last||latest).exercise.stage));
+  const t=transferState(attempted.filter(h=>h.passedAt),latest.exercise,diagnoses),level=Math.max(0,stages.indexOf((last||latest).exercise.stage));
   let next=level,status='practicing';
   if(t.confirmedAt)status='confirmed';
   else if(t.repeat||t.relapsed){status='repeat';next=Math.max(0,level-1)}
@@ -69,7 +80,7 @@ export function nativeGoalStates(history,diagnoses){
    const failures=attempted.slice(-2);
    if(failures.length===2&&failures.every(h=>h.status==='attempted'&&h.exercise.stage===last.exercise.stage)){next=Math.max(0,level-1);status='repeat'}
   }
-  return {id,ability:latest.exercise.ability,label:latest.exercise.label,goal:latest.exercise.goal,status,nextStage:stages[next],lastStage:stages[level],lastDay:latest.day,lastAttemptDay:last?.day||null,passedCount:items.filter(h=>h.status==='passed').length,attemptedCount:attempted.length,confirmedAt:t.confirmedAt,observations:t.observations,passDay:pass?.day||null,transferProgress:t.progress,transferRequired:2,weakTopics:t.weakTopics,relapsed:t.relapsed,planVersion:NATIVE_PLAN_VERSION};
+  return {id,ability:latest.exercise.ability,label:latest.exercise.label,goal:latest.exercise.goal,status,nextStage:stages[next],lastStage:stages[level],lastDay:latest.day,lastAttemptDay:last?.day||null,passedCount:items.filter(h=>h.status==='passed').length,attemptedCount:attempted.length,confirmedAt:t.confirmedAt,observations:t.observations,passDay:pass?.day||null,transferProgress:t.progress,transferRequired:2,weakTopics:t.weakTopics,transferCycle:t.cycle,relapsed:t.relapsed,planVersion:NATIVE_PLAN_VERSION};
  });
 }
 export function nativePlan(profile,history=[]){
@@ -82,9 +93,12 @@ export function nativePlan(profile,history=[]){
   if(['confirmed','awaiting'].includes(g.status)||candidates.some(c=>c.id===g.id)||!g.lastAttemptDay)continue;
   const last=compatible.filter(h=>h.exercise.candidateId===g.id).at(-1)?.exercise;
   const c=profile.competencies.find(x=>x.id===g.ability);
-  if(!last||!c||!Number.isInteger(c.score)||!Array.isArray(last.evidence)||new Set(last.evidence.map(x=>x.key)).size<2)continue;
-  const newer=g.observations.filter(x=>x.outcome==='weak').slice(-5).map(x=>({key:x.key,topic:x.topic,at:x.at,quote:x.quote,diagnosis:x.reason,points:x.points,source:'native',assistance:'none_recorded'}));
-  const evidence=[...new Map([...last.evidence,...newer].map(x=>[x.key,x])).values()].slice(-5);
+  if(!last||!c||!Number.isInteger(c.score))continue;
+  // Rebuild earlier evidence from the current profile, not deleted or reset tasks.
+  const weak=[...new Map((c.history||[]).filter(x=>keyOk(x.key)&&Number.isInteger(x.points)&&x.points>=0&&x.points<75&&x.assistance!=='help_recorded'&&x.assistance!=='revision').map(x=>[x.key,x])).values()].slice(-5);
+  if(weak.length<2)continue;
+  const evidence=weak.map(x=>({key:x.key,topic:x.transferTopic||x.topic,at:x.at,quote:x.quote,diagnosis:x.reason,points:x.points,nextAction:x.nextAction||null,source:x.source||'native',assistance:x.assistance}));
+
   candidates.push({id:g.id,ability:g.ability,label:g.label,kind:'rating',score:c.score,count:Math.max(c.count,evidence.length),priority:50,evidence,continuing:true});
  }
  let available=candidates.filter(c=>!['confirmed','awaiting'].includes(byId.get(c.id)?.status)).map(c=>{
