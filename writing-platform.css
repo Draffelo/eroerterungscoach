@@ -19,3 +19,5 @@
 #moduleSwitch{font:inherit;padding:.45rem;border-radius:.6rem}
 #moduleSwitch[hidden]{display:none}
 @media(max-width:600px){.modDialog{max-height:93dvh;width:96vw}.modDialog>div{padding:.85rem}.modDialog button{min-height:44px}}
+
+.reportSketch{display:grid;grid-template-columns:2fr 1.4fr 1fr;align-items:center;gap:.45rem;margin:1rem 0;padding:.65rem;background:#edf5eb;border:1px solid #718069}.reportSketch span{text-align:center;border:2px solid #6c6358;padding:.5rem .1rem;color:#242822;background:#dbc0a5;font-size:.88rem}.reportSketch span:nth-child(2){background:#f4dfb1;padding:1.2rem .1rem;border-style:dashed}.reportSketch span:last-child{background:#d6b895;border-radius:4px}

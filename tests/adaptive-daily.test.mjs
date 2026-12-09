@@ -1,3 +1,4 @@
+import {knowledgeRows} from './knowledge-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {berlinDay,candidateProfile,fixtureProfile,validateAdaptive,adaptiveRoute} from '../backend/adaptive-daily.js';
@@ -36,11 +37,11 @@ test('student cannot use any preview endpoint',async()=>{
 });
 test('profile read is free of model calls; daily preview stored once for authenticated admin and reused',async()=>{
  let stored=null,calls=0,insertArgs=null;
- const db={prepare:sql=>({bind:(...args)=>({first:async()=>stored,run:async()=>{insertArgs=args;stored={feedback_json:args[6],model:args[7]};return {meta:{changes:1}}}})})};
+ const db={prepare:sql=>({bind:(...args)=>({all:async()=>({results:sql.includes('coach_knowledge_documents')?knowledgeRows():[]}),first:async()=>stored,run:async()=>{insertArgs=args;stored={feedback_json:args[6],model:args[7]};return {meta:{changes:1}}}})})};
  const reply=(body,status=200)=>({body,status}),admin={role:'admin',id:'admin-test'};
- const model=async()=>{calls++;return {value:sample(),model:'test-model'}};
+ const model=async(_env,_route,_params,_system,input)=>{calls++;const goal=input.candidates[0];return {value:{...sample(),candidateId:goal.id,stage:goal.requiredStage},model:'test-model'}};
  const args=[admin,{COACH_DB:db},reply,()=>({model:'test-model'}),()=>({}),model];
  const read=await adaptiveRoute('/pilot/adaptive-profile',{source:'fixture'},...args);assert.equal(read.status,200);assert.equal(calls,0);assert.equal(read.body.exercise,null);
- const gen=await adaptiveRoute('/pilot/adaptive-generate',{source:'fixture'},...args);assert.equal(gen.status,200);assert.equal(calls,1);assert.equal(insertArgs[1],'admin-test');assert.equal(insertArgs[2],'adaptive-preview-v1');
+ const gen=await adaptiveRoute('/pilot/adaptive-generate',{source:'fixture'},...args);assert.equal(gen.status,200);assert.equal(calls,1);assert.equal(insertArgs[1],'admin-test');assert.equal(insertArgs[2],'adaptive-preview-bayern-v2');
  const repeat=await adaptiveRoute('/pilot/adaptive-generate',{source:'fixture'},...args);assert.equal(repeat.status,200);assert.equal(repeat.body.cached,true);assert.equal(calls,1);assert.equal(repeat.body.exercise.title,gen.body.exercise.title);
 });

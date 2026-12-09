@@ -76,3 +76,25 @@ test('Private report archive: immutable import, 42 regular tasks, 160 camp exerc
  const workshop=await post('new',pre+'/pilot/school-start',{id:crypto.randomUUID(),mode:'workshop',topicId:catalog.existing[0].id,minutes:0,input:'text'});
  assert.equal(workshop.body.record.pieces[0].text,'Eigener Bericht');assert.equal(workshop.body.record.plan,'Meine Notizen');
 });
+test('Report route grades only the original dossier, replays without a model call and records true revisions',{skip:!process.env.REPORT_SEED_SQL},async()=>{
+ const {sql,db,post}=fixture();sql.exec(readFileSync(resolve(process.env.REPORT_SEED_SQL),'utf8'));
+ const {reportRoute}=await import('../backend/report-route.js');
+ const user={role:'student',id:'new'},profile=await platformProfile(db,user);
+ let calls=0;
+ const provider=async(_env,_route,_params,_system,input)=>{
+  calls++;assert.equal(input.context.grade,5);assert.match(input.context.task.materials[0].text,/Sporthalle/);
+  assert.doesNotMatch(JSON.stringify(input.context.task),/Manipulierter Auftrag/);
+  const observed=input.answer.includes('Beobachtung');
+  const points=observed?100:10;
+  return {model:'simulated',value:{criteria:input.context.targets.map(t=>({competency_id:t.id,status:'beobachtet',level:observed?5:1,points,quote:input.answer,reason:'Testbeleg',evidence_ids:[input.context.sources[0].id],next_action:null})),overall:'Testauswertung',expert_hint:null,completion:{fulfilled:observed,standard:'Testmaßstab',strength:'Text geprüft.',improve:'',question:observed?'':'Was konntest du beobachten?'},language_errors:[],style_suggestions:[],revision_comparison:null}};
+ };
+ const grade=answer=>reportRoute('/coach',{key:'0-0',answer,task:'Manipulierter Auftrag'},user,profile,{COACH_DB:db},(body,status=200)=>({body,status}),()=>({model:'simulated',category:'text'}),()=>({}),provider);
+ const a=await grade('Das war ein Drama.');assert.equal(a.body.passed,false);
+ const b=await grade('A beschreibt eine Beobachtung.');assert.equal(b.body.qualityScore,100);assert.equal(b.body.passed,true);
+ const replay=await grade('A beschreibt eine Beobachtung.');assert.deepEqual(replay,b);assert.equal(calls,2);
+ const prefix='/m/'+REPORT;assert.equal((await post('new',prefix+'/module/open',{taskId:'d01-2'})).status,200);
+ const diagnostic=(await post('admin','/admin/detail',{userId:'new'})).body;
+ assert.equal(diagnostic.history.length,2);assert.equal(diagnostic.history[0].first_draft,1);assert.equal(diagnostic.history[1].first_draft,0);
+ assert.ok(diagnostic.abilities.every(x=>x.score===null));assert.equal((await post('new',prefix+'/admin/detail',{userId:'old'})).status,403);
+ assert.equal((await post('new',prefix+'/pilot/school-start',{id:crypto.randomUUID(),mode:'workshop',topicId:'exam-0',input:'text',minutes:0})).status,404);
+});

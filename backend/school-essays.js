@@ -1,4 +1,4 @@
-import {REPORT,modules,platformProfile,moduleState} from './writing-modules.js';
+import {REPORT,modules,platformProfile,moduleState,targetGrade} from './writing-modules.js';
 import {reportTask,reportContext} from './report-learning.js';
 import {examBank,reportTopics,schoolExercise} from './report-school.js';
 // School essays are independent records; no changes to regular training, coins or transfer scores.
@@ -76,8 +76,8 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
  const report=user.module===REPORT;
  const storeId=report?'report-school-1.0.0':SCHOOL_STORE;
  const profile=report?await platformProfile(db,target===user.id?user:{id:target,role:'student'}):null;
- if(report&&(!profile.modules.includes(REPORT)||profile.grade<5||profile.grade>7))return reply({error:'Berichtsprofil prüfen.'},403);
- const gradeFor=()=>report?{grade:profile.grade,gradeSource:'profile'}:readProfileGrade(db,target);
+ if(report&&(!profile.modules.includes(REPORT)||!Number.isInteger(profile.grade)))return reply({error:'Berichtsprofil prüfen.'},403);
+ const gradeFor=()=>report?{grade:targetGrade(REPORT,profile.grade),gradeSource:'profile'}:readProfileGrade(db,target);
  const imgRead=report?"SELECT image_data FROM coach_module_images WHERE module='bericht_by_gym' AND user_id=? AND image_id=?":'SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?';
  const imgDelete=report?"DELETE FROM coach_module_images WHERE module='bericht_by_gym' AND user_id=? AND image_id=?":'DELETE FROM coach_images WHERE user_id=? AND image_id=?';
  const imgInsert=report?"INSERT INTO coach_module_images(module,user_id,image_id,image_data) SELECT 'bericht_by_gym',?,?,?":'INSERT INTO coach_images(user_id,image_id,image_data) SELECT ?,?,?';
@@ -100,6 +100,7 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
    const {grade,gradeSource}=await gradeFor();
    if(user.role==='student'&&gradeSource==='default')return reply({error:'Bitte zuerst die Klassenstufe im Schülerprofil festlegen lassen.'},409);
    const group=p.mode==='workshop'?(await groups(await state())).find(g=>g.id===p.topicId):null;
+   if(p.mode==='workshop'&&!group)return reply({error:'Keine eigenen Vorarbeiten zu diesem Thema.'},404);
    if(report&&p.minutes>60)return reply({error:'Bitte höchstens 60 Minuten wählen.'},400);
    const reportItem=report?schoolExercise(group,p.topicId):null;
    const topic=report?reportItem?.topic:p.mode==='free'?bank.find(([id])=>id===p.topicId)?.[1]:group?.topic;

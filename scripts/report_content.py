@@ -45,6 +45,8 @@ COURSES=[
 ]
 def materials(event,i):
  title,when,where,core,end,extra,unknown=event
+ if i==4:
+  return [f'Ort und Zeit: {where}, {when}.', 'Ira erzählt: „Als wir einräumten, rutschten drei Bücher aus dem Stapel. So ein riesiges Chaos! Ich hob die Bücher auf und stellte sie ins Regal.“',unknown]
  if i==3:
   return [f'Ort und Tag: {when}, {where}.','Ereignisprotokoll · Zeit | Beobachtung\n13.04 | Hausmeister kam hinzu\n13.06 | Hausmeister stellte das Rad auf\n13.02 | abgestelltes Rad kippte', extra+' '+unknown]
  return [f'Ort und Zeit: {where}, {when}.',core+' '+end,extra+' '+unknown]

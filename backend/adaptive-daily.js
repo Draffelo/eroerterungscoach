@@ -99,9 +99,10 @@ export async function adaptiveRoute(path,p,user,env,reply,chooseModel,params,mod
  if(!['fixture','student'].includes(p.source))return reply({error:'Unbekannte Testdatenquelle.'},400);
  const db=env.COACH_DB,day=berlinDay(),store='adaptive-preview-bayern-v2';
  try{
-  const data=await nativeSource(db,p.source,p.grade??10);if(!data)return reply({error:'Schülerkonto nicht gefunden.'},404);
+  if(p.source==='student'&&!await db.prepare("SELECT p.user_id FROM coach_writing_profiles p,json_each(p.modules) m WHERE p.user_id=? AND m.value='argument'").bind(String(p.userId||'')).first())return reply({error:'Bitte ein freigegebenes Schülerkonto auswählen.'},400);
+  const data=await nativeSource(db,p.source,p.grade??10,p.source==='student'?p.userId:null);if(!data)return reply({error:'Schülerkonto nicht gefunden.'},404);
   const {profile,docs}=data,plan=nativePlan(profile,data.history);
-  const requestId=p.source+':'+profile.grade+':'+day, candidates=plan.candidates;
+  const requestId=[p.source,...(p.source==='student'?[p.userId]:[]),profile.grade,day].join(':'), candidates=plan.candidates;
   const saved=async()=>db.prepare('SELECT feedback_json,model,created_at FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(user.id,store,requestId).first();
   const summary={day,source:p.source,grade:profile.grade,knowledgeVersion:profile.knowledgeVersion,planVersion:NATIVE_PLAN_VERSION,analyzed:profile.firstDraftTasks,textCount:profile.submittedTasks,pendingCount:profile.legacyFirstKeys?.length||0,abilities:profile.competencies.map(({id,label,count,score})=>({id,label,count,score})),candidates,goals:plan.goals};
   const existing=await saved();
@@ -111,9 +112,9 @@ export async function adaptiveRoute(path,p,user,env,reply,chooseModel,params,mod
   if(!candidates.length)return reply({...summary,exercise:null,insufficient:true});
   // Select deterministically before calling AI. Never allow the generator to invent a diagnosis.
   const selected=candidates[0],context=nativeGenerationContext(docs,profile,selected);
-  const previous=(await db.prepare('SELECT feedback_json,created_at FROM coach_language_course_attempts WHERE user_id=? AND course_id=? ORDER BY created_at DESC LIMIT 60').bind(user.id,store).all()).results.map(r=>({exercise:JSON.parse(r.feedback_json)})).filter(h=>h.exercise.grade===profile.grade&&h.exercise.previewSource===p.source);
+  const previous=(await db.prepare('SELECT feedback_json,created_at FROM coach_language_course_attempts WHERE user_id=? AND course_id=? ORDER BY created_at DESC LIMIT 60').bind(user.id,store).all()).results.map(r=>({exercise:JSON.parse(r.feedback_json)})).filter(h=>h.exercise.grade===profile.grade&&h.exercise.previewSource===p.source&&(p.source==='fixture'||h.exercise.previewUser===p.userId));
   const history=[...data.history,...previous];
-  const generated=await generateNativeExercise(env,p,profile,selected,context,history,chooseModel,params,modelCall),exercise={...generated.exercise,previewSource:p.source};
+  const generated=await generateNativeExercise(env,p,profile,selected,context,history,chooseModel,params,modelCall),exercise={...generated.exercise,previewSource:p.source,...(p.source==='student'?{previewUser:p.userId}:{})};
   await db.prepare('INSERT OR IGNORE INTO coach_language_course_attempts(id,user_id,course_id,stage_id,request_id,answer,feedback_json,model,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),user.id,store,day,requestId,'',JSON.stringify(exercise),generated.model,new Date().toISOString()).run();
   const row=await saved();if(!row)throw Error('Tagesentwurf konnte nicht gespeichert werden');
   return reply({...summary,exercise:JSON.parse(row.feedback_json),model:row.model,cached:false});
@@ -124,7 +125,8 @@ async function adaptiveHistoryRoute(p,user,env,reply){
  if(!canUseLearning(user))return reply({error:'Lernbereich nicht freigegeben.'},403);
  const offset=p.offset??0;if(!Number.isInteger(offset)||offset<0||offset>100000)return reply({error:'Ungültige Seite.'},400);
  try{
-  const ownId=user.role==='student'?user.id:null;
+  const ownId=user.role==='student'?user.id:String(p.userId||'');
+  if(user.role==='admin'&&!await env.COACH_DB.prepare("SELECT p.user_id FROM coach_writing_profiles p,json_each(p.modules) m WHERE p.user_id=? AND m.value='argument'").bind(ownId).first())return reply({error:'Bitte ein freigegebenes Schülerkonto auswählen.'},400);
   const data=await nativeSource(env.COACH_DB,'student',10,ownId);
   if(!data)return reply({error:'Schülerkonto nicht gefunden.'},404);
   const plan=nativePlan(data.profile,data.history);

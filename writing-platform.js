@@ -8,13 +8,15 @@
  function page(label){title.textContent=label;body.replaceChildren();status.textContent='';if(!dlg.open)dlg.showModal()}
  function select(p,label,options){const l=node(p,'label',label);const s=node(l,'select');options.forEach(([v,t])=>s.add(new Option(t,v)));return s}
  function activate(){
-  const m=$('moduleSwitch');m.replaceChildren();for(const id of writingProfile.modules)m.add(new Option(names[id],id));
+  const m=$('moduleSwitch');m.replaceChildren();for(const id of writingProfile.modules)m.add(new Option(writingModules[id].name,id));
   m.value=activeModule;m.hidden=m.options.length<2;
-  m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||!await flushInkDrafts()||!await syncNow())return;
+  m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
-  document.querySelector('.brand h1').textContent=isReport()?'Reporter-Akademie':'ErörterungsCoach';
+  document.querySelector('.brand h1').textContent=writingModules[activeModule].interfaceTitle;
   $('moduleCaption').textContent='SchreibCoach · '+(isReport()?'Schreiben wie ein Reporter':'Argumentieren und erörtern')+' · 1.9';
   document.body.classList.toggle('reporter',isReport());
+  if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
+  if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
   if(!isReport())return;
   $('learningOpen').hidden=false;$('learningOpen').textContent='Was kannst du schon?';$('learningOpen').onclick=profileView;
   $('campOpen').hidden=false;$('campOpen').onclick=camp;
@@ -59,7 +61,7 @@
   if(f.exercise)exercise(f.exercise);else node(body,'p','Schreibe zuerst an deinen regulären Missionen weiter. Eine persönliche Aufgabe erscheint, wenn sich bei zwei verschiedenen Ereignissen derselbe Übungsbedarf zeigt und ein neuer Fall verfügbar ist.');
  }
  function exercise(t){
-  page(t.topic);node(body,'h3',t.title);node(body,'p',t.prompt);for(const m of t.materials)node(body,'blockquote',m);
+  page(t.topic);node(body,'h3',t.title);node(body,'p',t.prompt);for(const m of t.materials)node(body,'blockquote',m);if(t.event==='e09')sketch(body);
   const a=node(node(body,'label','Deine Antwort'),'textarea');a.maxLength=6000;const out=node(body,'div');
   button(body,'Rückmeldung holen',async()=>{const f=await request('submit',{taskId:t.id,answer:a.value,mode:'text'});out.replaceChildren();node(out,'h3',f.qualityScore===null?'Noch offen':f.qualityScore+' / 100');node(out,'p',f.strength);if(f.improve)node(out,'p',f.improve);for(const r of f.competencyRatings)node(out,'p',r.label+' · '+r.reason)});
   button(body,'Kleiner Tipp',async()=>{const f=await accountApi('/help',{taskId:t.id});node(out,'p',f.hint)});
@@ -76,15 +78,19 @@
   const a=node(node(body,'label','Eigener Schülertext'),'textarea');a.maxLength=6000;
   const out=node(body,'div');
   button(body,'Ausgewählten Fall prüfen',async()=>{for(const model of new Set([m1.value,m2.value].filter(Boolean))){
-   const r=await request('lab-test',{taskId:task.value,caseId:example.value,grade:Number(grade.value),model,answer:a.value});results.push({model,task:task.value,...r});
-   node(out,'h3',model+' · '+r.result.qualityScore+'/100');
+   const r=await request('lab-test',{taskId:task.value,caseId:example.value,grade:Number(grade.value),model,answer:a.value});results.push({model,task:task.value,grade:Number(grade.value),caseId:example.value||null,answer:r.expected?.student_text??a.value,knowledgeVersion:f.version,...r});
+   node(out,'h3',model+' · '+(r.result.qualityScore===null?'nicht beurteilbar':r.result.qualityScore+'/100'));
    for(const c of r.result.competencyRatings)node(out,'p',c.label+' · '+c.status+' · '+(c.points??'–')+' · '+c.reason+' · '+c.evidence_ids.join(', '));
    if(r.expected)node(out,'p','Referenz '+(r.expected.level||r.expected.observation_status)+' · '+r.expected.rationale);
    const d=node(out,'details');node(d,'summary','Fundstellen');for(const src of r.sources){const l=node(d,'a',src.id+' · '+src.section);l.href=src.url;l.target='_blank';l.rel='noopener';node(d,'br')}
   }});
   button(body,'Testergebnisse exportieren',()=>{const u=URL.createObjectURL(new Blob([JSON.stringify(results,null,2)],{type:'application/json'}));const a=node(body,'a');a.href=u;a.download='berichtswerkstatt.json';a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)});
  }
- window.writingUI={activate,profileFields};
+ function sketch(parent){
+  const fig=node(parent,'figure');fig.className='reportSketch';fig.setAttribute('role','img');fig.setAttribute('aria-label','Lageplan. Von links nach rechts: Anlaufbahn, Sandgrube, Bank neben der Grube.');
+  for(const name of ['Anlaufbahn','Sandgrube','Bank'])node(fig,'span',name);
+ }
+ window.writingUI={activate,profileFields,sketch};
  const resume=sessionStorage.getItem('writingCoachSwitch');sessionStorage.removeItem('writingCoachSwitch');
  if(resume)(async()=>{try{const info=JSON.parse(resume);if(!Object.hasOwn(names,info.module))return;url=apiBase+'/m/'+info.module;const f=await accountApi('/account/resume',{},info.token);await enterWritingSession({...f,token:info.token});}catch(e){url=apiBase;$('loginError').textContent=e.message}})();
 })();

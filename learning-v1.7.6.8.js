@@ -75,11 +75,13 @@
  }
  function courseFocus(a){return patternsFor(a).filter(x=>x.latestTopics>0).sort((a,b)=>b.latestTopics-a.latestTopics)}
  const transferLabels={practicing:'Wird trainiert',repeat:'Erneut üben',awaiting:'Transfer noch offen',confirmed:'Im Schreiben verbessert'};
- async function openPersonalHistory(offset=0){
+ async function openPersonalHistory(offset=0,studentId=null){
   if(busy||!canLearn())return;
   const g=session,auth=token;busy=true;setView('personal-history','Individuelle Lernentwicklung');add(root,'p','Lernverlauf wird geladen …');
   try{
-   const h=await api('adaptive-history',{offset});if(!alive(g)||auth!==token)return;
+   if(isAdmin()&&!studentId){const users=(await accountApi('/admin/users')).users.filter(u=>u.modules.includes('argument'));if(!alive(g)||auth!==token)return;
+    setView('personal-history','Individuelle Lernentwicklung');const pick=section('Schülerkonto wählen');for(const u of users){const b=add(pick,'button',u.displayName);b.onclick=()=>openPersonalHistory(0,u.id)}return}
+   const h=await api('adaptive-history',{offset,userId:studentId});if(!alive(g)||auth!==token)return;
    setView('personal-history','Individuelle Lernentwicklung');
    const p=section(isAdmin()?'Individuelle Übungen':'Mein persönlicher Lernverlauf');
    const stats=add(p,'div','','personalHistoryStats');for(const [n,t] of [[h.counts.passed,'Bestanden'],[h.counts.attempted,'Noch nicht bestanden'],[h.counts.coins,'Münzen verdient']]){const k=add(stats,'div');add(k,'strong',String(n));add(k,'small',t)}
@@ -105,9 +107,9 @@
     add(d,'h4',x.topic);add(d,'blockquote',x.material);add(d,'p',x.task);
     for(const [i,a] of x.attempts.entries()){const f=a.feedback,k=add(d,'details','','personalHistoryAttempt');add(k,'summary','Versuch '+(i+1)+' · '+f.total+'/'+f.max+' Punkte');add(k,'p',a.answer);if(f.helpUsed===true)add(k,'small','Mit App-Denkhilfe bearbeitet.','learnMuted');add(k,'strong','Rückmeldung');add(k,'p',f.strength);if(!f.achieved)add(k,'p',f.improvement);for(const c of f.criteria||[])add(k,'p',c.label+' · '+c.points+'/'+c.max+': '+c.reason)}
    }
-   if(offset>0)button(list,'← Neuere Aufgaben',()=>openPersonalHistory(Math.max(0,offset-30)));
-   if(h.nextOffset!==null)button(list,'Ältere Aufgaben →',()=>openPersonalHistory(h.nextOffset));
-  }catch(e){if(alive(g)&&auth===token){root.replaceChildren();add(root,'p',e.message);button(root,'Erneut versuchen',()=>openPersonalHistory(offset))}}finally{busy=false}
+   if(offset>0)button(list,'← Neuere Aufgaben',()=>openPersonalHistory(Math.max(0,offset-30),studentId));
+   if(h.nextOffset!==null)button(list,'Ältere Aufgaben →',()=>openPersonalHistory(h.nextOffset,studentId));
+  }catch(e){if(alive(g)&&auth===token){root.replaceChildren();add(root,'p',e.message);button(root,'Erneut versuchen',()=>openPersonalHistory(offset,studentId))}}finally{busy=false}
  }
  const courseMax=f=>f?.max===100?100:20;
  const courseResult=f=>Number.isInteger(f?.total)?f.total+'/'+courseMax(f)+' · '+Math.round(100*f.total/courseMax(f))+' %':'Ohne Punktzahl';

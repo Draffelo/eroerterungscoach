@@ -4,8 +4,8 @@
  const add=(p,tag,t='',cls='')=>{const el=document.createElement(tag);el.textContent=t;if(cls)el.className=cls;p.append(el);return el};
  const panel=(name)=>{const p=add(root,'section','','adaptivePanel');add(p,'h3',name);return p};
  const status=t=>$('adaptiveStatus').textContent=t;
- const controls=()=>{ $('adaptiveSource').disabled=busy;$('adaptiveRefresh').disabled=busy;$('adaptiveGenerate').disabled=busy||!result?.candidates?.length||!!result.exercise;$('adaptivePrivacy').hidden=$('adaptiveSource').value!=='student';$('adaptiveFixtureGradeField').hidden=$('adaptiveSource').value!=='fixture';$('adaptiveFixtureGrade').disabled=busy};
- async function api(action,source){if(!isAdmin()||!token)throw Error('Nur für Administratoren.');const r=await fetch(url+'/pilot/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({source,grade:Number($('adaptiveFixtureGrade').value)}),signal:AbortSignal.timeout(90000)});const f=await r.json();if(!r.ok)throw Error(f.error||'Anfrage fehlgeschlagen.');return f}
+ const controls=()=>{ $('adaptiveAccountField').hidden=$('adaptiveSource').value!=='student'; $('adaptiveAccount').disabled=busy; $('adaptiveSource').disabled=busy;$('adaptiveRefresh').disabled=busy;$('adaptiveGenerate').disabled=busy||!result?.candidates?.length||!!result.exercise;$('adaptivePrivacy').hidden=$('adaptiveSource').value!=='student';$('adaptiveFixtureGradeField').hidden=$('adaptiveSource').value!=='fixture';$('adaptiveFixtureGrade').disabled=busy};
+ async function api(action,source){if(!isAdmin()||!token)throw Error('Nur für Administratoren.');const r=await fetch(url+'/pilot/'+action,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({source,userId:source==='student'?$('adaptiveAccount').value:undefined,grade:Number($('adaptiveFixtureGrade').value)}),signal:AbortSignal.timeout(90000)});const f=await r.json();if(!r.ok)throw Error(f.error||'Anfrage fehlgeschlagen.');return f}
  function render(f){
   root.replaceChildren();
   const p=panel('Neues Kompetenzprofil');add(p,'strong','Gymnasium Bayern · Klasse '+f.grade+' · Wissensbasis '+f.knowledgeVersion);add(p,'p',f.analyzed+' / '+f.textCount+' Aufgaben ausgewertet'+(f.pendingCount?' · '+f.pendingCount+' ältere Texte noch nicht nachdiagnostiziert':''));
@@ -24,7 +24,9 @@
  $('adaptiveOpen').onclick=()=>{if(!isAdmin()||busy)return;generation++;result=null;root.replaceChildren();$('adaptiveSource').value='fixture';dialog.showModal();load()};
  $('adaptiveClose').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{generation++;result=null;root.replaceChildren();status('');controls()});
- $('adaptiveSource').onchange=()=>{generation++;result=null;root.replaceChildren();controls();load()};
+ $('adaptiveSource').onchange=async()=>{const g=++generation;result=null;root.replaceChildren();controls();if($('adaptiveSource').value==='student'){
+   try{const users=(await accountApi('/admin/users')).users;if(g!==generation||!dialog.open)return;const s=$('adaptiveAccount');s.replaceChildren();for(const u of users.filter(u=>u.modules.includes('argument')))s.add(new Option(u.displayName,u.id));if(!s.value){status('Kein freigegebenes Konto.');return}}catch(e){status(e.message);return}
+  }load()};$('adaptiveAccount').onchange=()=>{generation++;result=null;root.replaceChildren();load()};
  $('adaptiveFixtureGrade').onchange=()=>{generation++;result=null;root.replaceChildren();controls();load()};$('adaptiveRefresh').onclick=()=>load();
  $('adaptiveGenerate').onclick=()=>load('adaptive-generate');
 })();

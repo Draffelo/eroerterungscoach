@@ -11,10 +11,14 @@ export async function reportTopics(db,state){
   const key=t.day+'-'+t.slot,e=state?.data?.[key];if(!e)continue;
   const g=groups.get(t.event)||{id:t.event,topic:t.topic,pieces:[],notes:'',basis:t};
   const seen=new Set();
-  for(const [kind,value] of [['saved',e.attempts?.at(-1)?.answer],['draft',e.answer],['revision',e.revisionDraft]]){
-   if(typeof value==='string'&&value.trim()&&!seen.has(value)){seen.add(value);g.pieces.push({id:key+':'+kind,key,label:'Tag '+(t.day+1)+' · Aufgabe '+(t.slot+1),task:t.prompt,kind,planning:false,text:value});}
+  const versions=[...(e.archivedAttempts||[]),...(e.attempts||[])].map((a,i)=>['Fassung '+(i+1),a.answer]);
+  for(const [kind,value] of [...versions,['Entwurf',e.answer],['Überarbeitung',e.revisionDraft]]){
+   if(typeof value==='string'&&value.trim()&&!seen.has(value)){seen.add(value);g.pieces.push({id:key+':'+kind,key,label:'Tag '+(t.day+1)+' · Aufgabe '+(t.slot+1)+' · '+kind,task:t.prompt,kind,planning:false,text:value});}
   }
-  if(e.planNotes)g.notes+=(g.notes?'\n':'')+e.planNotes;
+  if(e.planNotes?.trim()&&!g.pieces.some(x=>x.planning&&x.text===e.planNotes)){
+   g.notes=e.planNotes;
+   g.pieces.push({id:key+':plan',key,label:'Notizbuch · Aufgabe '+(t.slot+1),task:t.prompt,kind:'plan',planning:true,text:e.planNotes});
+  }
   if(g.pieces.length||g.notes)groups.set(t.event,g);
  }
  return [...groups.values()];

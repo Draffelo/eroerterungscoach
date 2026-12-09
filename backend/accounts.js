@@ -1,4 +1,5 @@
-import {ARGUMENT,REPORT,platformProfile,moduleState,moduleAccount,configOk} from './writing-modules.js';
+import {ARGUMENT,REPORT,platformProfile,targetGrade,moduleCatalog,moduleState,moduleAccount,configOk} from './writing-modules.js';
+import {attempts,learningProfile} from './report-learning.js';
 const encoder=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
 const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -58,14 +59,14 @@ export async function accountRoute(req,env,path,reply,activeModule=ARGUMENT){
   await db.batch([db.prepare('DELETE FROM coach_sessions WHERE expires_at<=?').bind(Date.now()),db.prepare('INSERT INTO coach_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await digest(token),user.id,Date.now()+12*3600*1000)]);
   const profile=await platformProfile(db,user);
   const active=profile.modules.includes(p.moduleId)?p.moduleId:profile.defaultModule;
-  return reply({token,user:safeUser(user),profile,activeModule:active,...parseState(await moduleState(db,user.id,active))});
+  return reply({token,user:safeUser(user),profile,moduleCatalog:moduleCatalog(profile.modules),activeModule:active,...parseState(await moduleState(db,user.id,active))});
  }
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
  if(path==='/account/logout'){await db.prepare('DELETE FROM coach_sessions WHERE token_hash=?').bind(await digest(req.headers.get('Authorization').slice(7))).run();return reply({ok:true})}
  if(path==='/account/resume'){
   const profile=await platformProfile(db,user);
   if(!profile.modules.includes(activeModule))return reply({error:'Modul nicht freigegeben.'},403);
-  return reply({user:safeUser(user),profile,activeModule,...parseState(await moduleState(db,user.id,activeModule))});
+  return reply({user:safeUser(user),profile,moduleCatalog:moduleCatalog(profile.modules),activeModule,...parseState(await moduleState(db,user.id,activeModule))});
  }
  if(path==='/account/student-profile')return reply({profile:await platformProfile(db,user)});
  if(['/account/state','/account/save','/account/admin-training-save','/account/image-get','/account/image-put'].includes(path)){
@@ -107,8 +108,8 @@ export async function accountRoute(req,env,path,reply,activeModule=ARGUMENT){
   return reply({models:state.modelSettings,revision:row.revision+1});
  }
  if(path==='/admin/users'){
-  const rows=await db.prepare("SELECT u.id,u.username,u.display_name,u.role,p.state_json,p.updated_at FROM coach_users u LEFT JOIN coach_progress p ON p.user_id=u.id WHERE u.role='student' ORDER BY u.username").all();
-  return reply({users:rows.results.map(u=>{const s=JSON.parse(u.state_json||'{}'),entries=Object.values(s.data||{});return {...safeUser(u),completed:entries.filter(e=>e.done&&e.attempts?.at(-1)?.feedback?.passed===true).length,attempts:entries.reduce((n,e)=>n+(e.attempts?.length||0)+(e.archivedAttempts?.length||0),0),updatedAt:u.updated_at}})});
+  const rows=await db.prepare("SELECT u.id,u.username,u.display_name,u.role,w.modules,CASE WHEN w.default_module='bericht_by_gym' THEN r.state_json ELSE p.state_json END AS state_json,CASE WHEN w.default_module='bericht_by_gym' THEN r.updated_at ELSE p.updated_at END AS updated_at FROM coach_users u LEFT JOIN coach_progress p ON p.user_id=u.id LEFT JOIN coach_writing_profiles w ON w.user_id=u.id LEFT JOIN coach_module_progress r ON r.user_id=u.id AND r.module=w.default_module WHERE u.role='student' ORDER BY u.username").all();
+  return reply({users:rows.results.map(u=>{const s=JSON.parse(u.state_json||'{}'),entries=Object.values(s.data||{});return {...safeUser(u),modules:JSON.parse(u.modules||'[]'),completed:entries.filter(e=>e.done&&e.attempts?.at(-1)?.feedback?.passed===true).length,attempts:entries.reduce((n,e)=>n+(e.attempts?.length||0)+(e.archivedAttempts?.length||0),0),updatedAt:u.updated_at}})});
  }
  if(path==='/admin/create'){const u=await makeUser(db,p,'student');return reply({user:u})}
  const ownHistory=['/admin/detail','/admin/image-get'].includes(path)&&p.userId===user.id;
@@ -125,10 +126,17 @@ export async function accountRoute(req,env,path,reply,activeModule=ARGUMENT){
   const v={...old,...p.profile};
   if(!configOk(v))return reply({error:'Klassenstufe, Module, Start und Anzahl prüfen.'},400);
   const ops=[db.prepare('UPDATE coach_writing_profiles SET grade=?,difficulty=?,modules=?,default_module=?,starts_on=?,daily_count=? WHERE user_id=?').bind(v.grade,v.difficulty,JSON.stringify(v.modules),v.defaultModule,v.startsOn,v.dailyCount,target.id)];
-  if(v.grade>=8)ops.push(db.prepare('INSERT INTO coach_student_profiles(user_id,grade,difficulty) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET grade=excluded.grade,difficulty=excluded.difficulty').bind(target.id,v.grade,v.difficulty));
+  if(v.modules.includes(ARGUMENT))ops.push(db.prepare('INSERT INTO coach_student_profiles(user_id,grade,difficulty) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET grade=excluded.grade,difficulty=excluded.difficulty').bind(target.id,targetGrade(ARGUMENT,v.grade),v.difficulty));
   await db.batch(ops);return reply({profile:v});
  }
- if(path==='/admin/detail')return reply({user:safeUser(target),...parseState(await stateRow(db,target.id))});
+ if(path==='/admin/detail'){
+  const profile=await platformProfile(db,target);
+  const scope=p.moduleId||profile.defaultModule;
+  if(!profile.modules.includes(scope))return reply({error:'Modul nicht freigeschaltet.'},403);
+  const state=parseState(await moduleState(db,target.id,scope));
+  const history=scope===REPORT?await attempts(db,target.id):[];
+  return reply({user:safeUser(target),module:scope,available:profile.modules,...state,...(scope===REPORT?{abilities:learningProfile(history),history}:{})});
+ }
  if(path==='/admin/reset'){
   if(p.confirm!==target.username)return reply({error:'Bestätigung fehlt.'},400);
   const row=await stateRow(db,target.id),state=JSON.parse(row.state_json||'{}');

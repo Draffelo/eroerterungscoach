@@ -25,7 +25,7 @@ export default {async fetch(req,env){
  const permitted=ORIGINS.has(origin)||!!env.PREVIEW_ORIGIN&&origin===env.PREVIEW_ORIGIN;
  const headers={'Access-Control-Allow-Origin':permitted?origin:'https://draffelo.github.io','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Cache-Control':'no-store','Vary':'Origin','Content-Type':'application/json; charset=utf-8'};
  const reply=(obj,status=200)=>new Response(JSON.stringify(obj),{status,headers});
- const fullPath=new URL(req.url).pathname;
+ const fullPath=new URL(req.url).pathname.replace(/^\/api(?=\/)/,'');
  const scoped=fullPath.match(/^\/m\/([a-z0-9_]+)(\/.*)$/);
  const mod=scoped?.[1]||ARGUMENT,path=scoped?.[2]||fullPath;
  if(!['/coach','/help','/expert','/count-handwriting'].includes(path)&&!path.startsWith('/module/')&&!path.startsWith('/pilot/')&&!path.startsWith('/account/')&&!path.startsWith('/admin/'))return reply({service:'SchreibCoach',endpoint:'/coach'});
@@ -38,6 +38,7 @@ export default {async fetch(req,env){
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
  const profile=await platformProfile(env.COACH_DB,user);
  if(!profile.modules.includes(mod))return reply({error:'Schreibmodul nicht freigegeben.'},403);
+ if(user.role==='student'&&profile.startsOn&&profile.startsOn>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date())&&['/coach','/help','/expert','/module/submit','/pilot/adaptive-student-submit','/pilot/course-submit','/pilot/school-start'].includes(path))return reply({error:'Der Trainingsbeginn ist am '+profile.startsOn+'.'},403);
  user.moduleAccess=true;user.module=mod;
  const readOnly=path.startsWith('/module/')&&path!=='/module/submit'&&path!=='/module/lab-test'||['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/historical-status','/pilot/school-list','/pilot/school-open','/pilot/school-image','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
  const rewardAction=path.startsWith('/pilot/reward-');

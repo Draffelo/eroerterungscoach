@@ -1,3 +1,5 @@
+import {knowledgeRows} from './knowledge-fixture.mjs';
+import {bayernRoute} from '../backend/bayern-workshop.js';
 // Run from the repository root with Node.js 22+: node --test tests/paragraph.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,9 +12,18 @@ test('reject duplicate, missing, fractional, excessive or invented evidence',()=
 test('revision comparison only when previous answer exists',()=>{assert.throws(()=>validateGrade(grade(),weights,answer,true));const v=grade();v.revision_comparison={changes:['Test'],remaining:''};assert.equal(validateGrade(v,weights,answer,true).total,98);assert.throws(()=>validateGrade(v,weights,answer,false))});
 test('expert can offer equivalent style, but must preserve idea',()=>{const v={mode:'alternative',text:'Test',why:['Wirkung'],preserves_student_idea:true};assert.equal(validateExpert(v).mode,'alternative');assert.throws(()=>validateExpert({...v,preserves_student_idea:false}))});
 test('pilot denied for students before database access',async()=>{const r=await paragraphRoute('/pilot/catalog',{}, {role:'student'}, {},(body,status=200)=>({body,status}),null,null);assert.equal(r.status,403)});
-test('catalog does not expose reference or system prompt',async()=>{const pkg={exercises:['EX017','EX018'].map(id=>({id,type:'paragraph',band:'middle',difficulty:3,topic:'Test',task:'Auftrag',estimated_minutes:8,rubric_weights:weights,expected_features:['SECRET'],reference:'SECRET'})),rubrics:{criteria:Object.fromEntries(Object.keys(weights).map(k=>[k,{label:k,description:k}])),anchors:[]},didactics:{},language:{},correction_prompt:'SECRET',calibration:{cases:[]}};const db={prepare:()=>({all:async()=>({results:[{version:'1.0'}]}),bind:()=>({first:async()=>({payload_json:JSON.stringify(pkg)})})})};const r=await paragraphRoute('/pilot/catalog',{}, {role:'admin',id:'a'}, {COACH_DB:db},(body,status=200)=>({body,status}),null,null);assert.equal(r.status,200);assert.ok(!JSON.stringify(r.body).includes('SECRET'))});
+test('current Bayern catalog does not expose reference features or internal prompts',async()=>{
+ const db={prepare:()=>({bind:()=>({all:async()=>({results:knowledgeRows()})})})};
+ const r=await bayernRoute('/pilot/bayern-catalog',{}, {role:'admin',id:'a'},{COACH_DB:db},(body,status=200)=>({body,status}));
+ assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.kbVersion,'2.0.0');assert.ok(r.body.tasks.length);assert.ok(!JSON.stringify(r.body).includes('SECRET'));
+});
 
-test('new package is default and old package remains selectable',async()=>{const weights={ideas:15,logic:30,evidence:15,structure:15,style:20,accuracy:5};const pkg={exercises:['EX017','EX018'].map(id=>({id,type:'paragraph',band:'middle',difficulty:3,topic:'Test',task:'Auftrag',estimated_minutes:8,target_grade:'Klasse 10',rubric_weights:weights,expected_features:['SECRET'],quality_standard:{style:'SECRET'},reference:'SECRET'})),rubrics:{criteria:Object.fromEntries(Object.keys(weights).map(k=>[k,{label:k,description:k}])),anchors:[]},didactics:{},language:{},correction_prompt:'SECRET',calibration:{cases:[]}};const db={prepare:()=>({all:async()=>({results:[{version:'1.0'},{version:'1.1'}]}),bind:()=>({first:async()=>({payload_json:JSON.stringify(pkg)})})})};const call=p=>paragraphRoute('/pilot/catalog',p,{role:'admin',id:'a'},{COACH_DB:db},(body,status=200)=>({body,status}),null,null);const modern=await call({});assert.equal(modern.status,200);assert.equal(modern.body.version,'1.1');assert.equal(modern.body.tasks[0].version,'1.1');assert.equal(modern.body.tasks[0].target_grade,'Klasse 10');assert.ok(!JSON.stringify(modern.body).includes('SECRET'));const legacy=await call({packageVersion:'1.0'});assert.equal(legacy.body.version,'1.0');assert.equal((await call({packageVersion:'9.0'})).status,400)});
+test('retired pilot catalog returns its documented replacement for every old package request',async()=>{
+ for(const p of [{},{packageVersion:'1.0'},{packageVersion:'1.1'},{packageVersion:'9.0'}]){
+  const r=await paragraphRoute('/pilot/catalog',p,{role:'admin'},{},(body,status)=>({body,status}));
+  assert.equal(r.status,410);assert.match(r.body.error,/Didaktik Bayern/);
+ }
+});
 
 test('v1.2 expression points derive from five distinct dimensions',()=>{const weights={ideas:15,logic:30,evidence:15,structure:15,style:20,accuracy:5};const ids=['precision','vocabulary','syntax','connections','register'];const mk=()=>({...grade(),criteria:Object.keys(weights).map(id=>({id,points:weights[id],reason:'Test',quote:null})),style_profile:ids.map(id=>({id,points:2,reason:'Test',quote:null}))});const v=validateGrade(mk(),weights,answer,false,true);assert.equal(v.total,90);assert.equal(v.criteria.find(x=>x.id==='style').points,10);for(const mutate of [x=>x.style_profile.pop(),x=>x.style_profile[1].id='precision',x=>x.style_profile[0].points=5,x=>x.style_profile[0].quote='erfunden']){const x=mk();mutate(x);assert.throws(()=>validateGrade(x,weights,answer,false,true))}});
 

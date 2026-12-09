@@ -1,14 +1,22 @@
 export const ARGUMENT = 'argument';
 export const REPORT = 'bericht_by_gym';
 export const modules = Object.freeze({
-  [ARGUMENT]: {name:'ErörterungsCoach',grades:[8,9,10,11,12,13],knowledge:'2.0.0',assessment:'bayern-2.0.0-pilot2',plan:'gliederung',curriculum:'daily-curriculum',courses:'language-course'},
-  [REPORT]: {name:'BerichteCoach',grades:[5,6,7],knowledge:'1.0.0',assessment:'bayern-bericht-1.0.0',plan:'reporter',curriculum:'report-cycle-v1',courses:'report-camp-v1'}
+  [ARGUMENT]: {name:'ErörterungsCoach',grades:[8,9,10,11,12,13],knowledge:'2.0.0',assessment:'bayern-2.0.0-pilot2',plan:'gliederung',curriculum:'daily-curriculum',courses:'language-course',training:{days:14,perDay:3},interfaceTitle:'ErörterungsCoach'},
+  [REPORT]: {name:'BerichteCoach',grades:[5,6,7],knowledge:'1.0.0',assessment:'bayern-bericht-1.0.0',plan:'reporter',curriculum:'report-cycle-v1',courses:'report-camp-v1',training:{days:14,perDay:3},interfaceTitle:'Reporter-Akademie'}
 });
+// A grant can span school stages. Keep the actual grade on the account.
+export function targetGrade(module,grade){
+ const supported=modules[module].grades;
+ return Number.isInteger(grade)?Math.min(supported.at(-1),Math.max(supported[0],grade)):null;
+}
 export async function platformProfile(db,user) {
   if(user.role==='admin')return {modules:Object.keys(modules),defaultModule:ARGUMENT,grade:5,difficulty:'grade',startsOn:null,dailyCount:3};
   const r=await db.prepare('SELECT * FROM coach_writing_profiles WHERE user_id=?').bind(user.id).first();
   if(!r)throw Error('Modulprofil fehlt. Migration 0007 prüfen.');
   return {modules:JSON.parse(r.modules),defaultModule:r.default_module,grade:r.grade,difficulty:r.difficulty,startsOn:r.starts_on,dailyCount:r.daily_count};
+}
+export function moduleCatalog(grants){
+ return Object.fromEntries(grants.map(id=>[id,modules[id]]));
 }
 export function configOk(v) {
   return v && Number.isInteger(v.grade) && v.grade>=5 && v.grade<=13 && ['grade','advanced','adaptive'].includes(v.difficulty) &&
