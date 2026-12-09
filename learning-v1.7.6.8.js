@@ -102,7 +102,7 @@
     const d=add(list,'details','','personalGoalHistory'),sum=add(d,'summary'),left=add(sum,'span');add(left,'strong',x.title);add(left,'small',x.day+' · '+x.stage+' · '+x.label,'learnMuted');
     const tag=add(sum,'span',({passed:'✓ Bestanden · 10 Münzen',attempted:'Nicht bestanden',expired:'Verfallen',open:'Heute offen'})[x.status],'personalTransferStatus');tag.dataset.state=x.status==='passed'?'confirmed':x.status==='attempted'?'repeat':'awaiting';
     add(d,'h4',x.topic);add(d,'blockquote',x.material);add(d,'p',x.task);
-    for(const [i,a] of x.attempts.entries()){const f=a.feedback,k=add(d,'details','','personalHistoryAttempt');add(k,'summary','Versuch '+(i+1)+' · '+f.total+'/'+f.max+' Punkte');add(k,'p',a.answer);add(k,'strong','Rückmeldung');add(k,'p',f.strength);if(!f.achieved)add(k,'p',f.improvement);for(const c of f.criteria||[])add(k,'p',c.label+' · '+c.points+'/'+c.max+': '+c.reason)}
+    for(const [i,a] of x.attempts.entries()){const f=a.feedback,k=add(d,'details','','personalHistoryAttempt');add(k,'summary','Versuch '+(i+1)+' · '+f.total+'/'+f.max+' Punkte');add(k,'p',a.answer);if(f.helpUsed===true)add(k,'small','Mit App-Denkhilfe bearbeitet.','learnMuted');add(k,'strong','Rückmeldung');add(k,'p',f.strength);if(!f.achieved)add(k,'p',f.improvement);for(const c of f.criteria||[])add(k,'p',c.label+' · '+c.points+'/'+c.max+': '+c.reason)}
    }
    if(offset>0)button(list,'← Neuere Aufgaben',()=>openPersonalHistory(Math.max(0,offset-30)));
    if(h.nextOffset!==null)button(list,'Ältere Aufgaben →',()=>openPersonalHistory(h.nextOffset));
