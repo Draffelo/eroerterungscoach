@@ -139,7 +139,7 @@
  async function send(inkJpeg=null){
   if(!allowed())return;
   if(checkDay()||needsLoad){active();return}
-  const image=mode==='photo'?photo:mode==='ink'?inkJpeg:null;if(helping){render('Bitte beende zuerst deine Denkhilfe.');return}if(sending||loading||photoBusy||!result?.exercise||result.achieved||(mode==='text'?draft.trim().length<5:!image))return;
+  const image=mode==='photo'?photo:mode==='ink'?inkJpeg:null;if(helping){const notice=body.querySelector('.personalError');if(notice)notice.textContent='Bitte warte, bis deine Denkhilfe angezeigt wird.';return}if(sending||loading||photoBusy||!result?.exercise||result.achieved||(mode==='text'?draft.trim().length<5:!image))return;
   sending=true;request=request||crypto.randomUUID();render();const auth=token,g=generation;
   try{
    const f=await api('adaptive-student-submit',{day:result.day,mode,answer:mode==='text'?draft.trim():'',requestId:request,...(image?{image}:{})});
