@@ -1,3 +1,4 @@
+import {isSpacingOnly} from './correction-normalization.js';
 // Expert coaching is deliberately distinct from the local red-pen correction.
 export const EXPERT_FORMAT='coaching-v2';
 export const expertSchema={type:'object',additionalProperties:false,properties:{explanations:{type:'array',items:{type:'object',additionalProperties:false,properties:{aspect:{type:'string',enum:['Argumentationslogik','Begründungstiefe','Beispiele und Belege','Gewichtung','Aufbau','Gedankliche Präzision','Textzusammenhang']},original:{type:'string'},hint:{type:'string'},example:{type:'string',enum:['']},reason:{type:'string'}},required:['aspect','original','hint','example','reason']}},nextQuestion:{type:'string'}},required:['explanations','nextQuestion']};
@@ -20,7 +21,7 @@ export function languageReviewTips(feedback,answer){
  const edits=Array.isArray(feedback?.language?.edits)?feedback.language.edits:[];
  const types=new Set();
  for(const x of edits.slice(0,100)){
-  if(!x||!['R','K','A'].includes(x.kind)||!text(x.original,1000)||!answer.includes(x.original)||typeof x.replacement!=='string'||x.replacement===x.original)continue;
+  if(!x||!['R','K','A'].includes(x.kind)||!text(x.original,1000)||!answer.includes(x.original)||typeof x.replacement!=='string'||isSpacingOnly(x.original,x.replacement))continue;
   if(x.kind==='R')types.add('R');else if(x.kind==='K')types.add('K');else if(typeof x.reason==='string'&&/^Grammatikfehler:/i.test(x.reason))types.add('G');else types.add('A');
  }
  const tips=[];
