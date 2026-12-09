@@ -828,8 +828,8 @@ function mountHistoricalDiagnosis(box,userId,profileButton){
   const total=v.tasks.length,pr=el('progress','',info);pr.max=Math.max(total,1);pr.value=v.done;
   el('p',v.done+' / '+total+' nachdiagnostiziert · '+v.pending+' offen'+(v.running?' · '+v.running+' in Bearbeitung':''),info);
   el('small','Bereits erfasster Verbrauch: '+v.usage.input.toLocaleString('de-DE')+' Eingabe- und '+v.usage.output.toLocaleString('de-DE')+' Ausgabetoken. Rechnerischer Betrag: '+money(costs(v.usage.input,v.usage.output))+'.',info);
-  const approx=v.done&&v.usage.input+v.usage.output>0?costs(v.usage.input,v.usage.output)/v.done:costs(10000,2500);
-  el('p','Grobe Kostenschätzung für '+v.pending+' offene Texte: '+money(approx*v.pending)+(v.done&&v.usage.input+v.usage.output>0?' (bisheriger Verbrauch pro Text)':' (Beispiel mit 10.000 Eingabe- und 2.500 Ausgabetoken je Text)')+'.',info);
+  const approx=v.done&&!v.usage.missing&&v.usage.input+v.usage.output>0?costs(v.usage.input,v.usage.output)/v.done:costs(10000,2500);
+  el('p','Grobe Kostenschätzung für '+v.pending+' offene Texte: '+money(approx*v.pending)+(v.done&&!v.usage.missing&&v.usage.input+v.usage.output>0?' (bisheriger Verbrauch pro Text)':' (Beispiel mit 10.000 Eingabe- und 2.500 Ausgabetoken je Text)')+'.',info);
   el('small','Rechenannahme: 2 US-$ / Mio. Eingabetoken und 10 US-$ / Mio. Ausgabetoken, ohne Cache-Rabatte. Keine verbindliche Preisangabe. Fehlgeschlagene Anfragen oder fehlende Nutzungsdaten können zusätzliche Kosten verursachen.',info).className='muted';
   if(v.usage.missing)el('small','Für '+v.usage.missing+' erfolgreiche Modellantworten fehlen Tokenangaben.',info);
   const list=el('details','',info);el('summary','Texte und Status anzeigen',list);
@@ -855,11 +855,11 @@ function mountHistoricalDiagnosis(box,userId,profileButton){
     if(stopRequested||!alive())break;
     const [d,p]=t.key.split('-').map(Number);
     status.textContent='Nachdiagnose '+(completed+1)+' von '+queue.length+' · Tag '+(d+1)+', Aufgabe '+(p+1)+' …';
-    await accountApi('/pilot/historical-run',{userId,grade:approved.grade,key:t.key,requestId:t.requestId},auth);
+    const result=await accountApi('/pilot/historical-run',{userId,grade:approved.grade,key:t.key,requestId:t.requestId},auth);
     completed++;
     if(!alive())break;
     // Keep progress visible without adding a read request for every paid call.
-    const updated={...plan,tasks:plan.tasks.map(x=>x.requestId===t.requestId?{...x,status:'done'}:x)};
+    const updated={...plan,usage:{input:plan.usage.input+(result.usage?.input||0),output:plan.usage.output+(result.usage?.output||0),missing:plan.usage.missing+(result.usage?.missing||0)},tasks:plan.tasks.map(x=>x.requestId===t.requestId?{...x,status:'done'}:x)};
     updated.done=updated.tasks.filter(x=>x.status==='done').length;updated.pending=updated.tasks.filter(x=>x.status==='pending').length;
     // Exact token totals are refreshed from D1 at the end of the run.
     renderPlan(updated);
