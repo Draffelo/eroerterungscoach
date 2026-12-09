@@ -29,7 +29,7 @@ export default {async fetch(req,env){
  if(!env.OPENAI_API_KEY||!env.COACH_DB||!env.COACH_LIMIT)return reply({error:'Backend noch nicht vollständig eingerichtet.'},503);
  try{
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
- const readOnly=['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
+ const readOnly=['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
  const rewardAction=path.startsWith('/pilot/reward-');
  const {success}=await env.COACH_LIMIT.limit({key:(path==='/count-handwriting'?'count:':readOnly?'read:'+path+':':rewardAction?'reward:':'coach:')+user.id});
  if(!success)return reply({error:'Zu viele Anfragen. Bitte in einer Minute erneut versuchen.'},429);
