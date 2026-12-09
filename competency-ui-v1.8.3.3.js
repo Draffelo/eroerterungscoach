@@ -102,7 +102,7 @@
     if(type==='first'&&rows.some(r=>r.assistance==='unknown'))add(body,'small','Bei älteren Aufgaben ist nicht bekannt, ob Hilfe genutzt wurde.','cpMuted');
     const numbers=add(body,'details','','cpMore');add(numbers,'summary','Punkte im Überblick');
     for(const r of rows.slice().reverse()){
-     const line=add(numbers,'div','','cpHistoryRow'),left=add(line,'div');add(left,'strong','Tag '+r.day+' · Aufgabe '+r.part);add(left,'small',dateLabel(r.at)+(r.assistance==='unknown'?' · Hilfe unbekannt':'')+(r.rejected&&type==='revision'?' · nicht übernommen':''),'cpMuted');add(line,'strong',r.points+' %');
+     const line=add(numbers,'div','','cpHistoryRow'),left=add(line,'div');add(left,'strong','Tag '+r.day+' · Aufgabe '+r.part);add(left,'small',dateLabel(r.at)+(r.source==='historical'?' · nachdiagnostiziert':'')+(r.assistance==='unknown'?' · Hilfe unbekannt':'')+(r.rejected&&type==='revision'?' · nicht übernommen':''),'cpMuted');add(line,'strong',r.points+' %');
      if(admin){if(r.quote)add(left,'blockquote',r.quote);explainText(left,r.reason)}
     }
    }
@@ -122,6 +122,7 @@
   for(const [n,t] of [[assessed+'/15','Bereiche bewertet'],[profile.firstDraftTasks||0,'Erste Fassungen']]){const k=add(stats,'div');add(k,'strong',String(n));add(k,'small',t)}
   add(top,'p','Deine Werte entstehen aus den letzten bis zu fünf ersten Fassungen je Fähigkeit. Neuere Aufgaben zählen stärker. Das sind keine Schulnoten.','cpMuted');
   if(!assessed)add(top,'p','Hier wächst dein Profil, sobald du Aufgaben mit der neuen Bewertung bearbeitest. Fehlende Werte sind keine schlechten Ergebnisse.','cpEmpty');
+  if(profile.historicalTasks)add(top,'p',profile.historicalTasks+' ältere Aufgaben wurden nachträglich für diesen Fähigkeitsstand bewertet. Dabei gilt die hier angezeigte Klasse; deine alten Korrekturen und Sterne bleiben gleich.','cpMuted');
   if(profile.legacyFirstKeys?.length)add(top,'p','Ältere Aufgaben ('+profile.legacyFirstKeys.length+') sind noch nicht in diesen Werten enthalten. Deine Sterne bleiben erhalten.','cpMuted');
   if(profile.otherGrades?.length)add(top,'p','Bewertungen aus anderen Klassenstufen werden getrennt gehalten.','cpMuted');
   if(profile.competencies.some(c=>c.unknownAssistanceCount>0))add(top,'p','Bei einigen älteren ersten Fassungen ist nicht bekannt, ob du Hilfe genutzt hast.','cpMuted');

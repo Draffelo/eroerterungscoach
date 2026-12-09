@@ -1,3 +1,4 @@
+import {historicalRoute} from './historical-diagnosis.js';
 import {competencyRoute} from './competency-profile.js';
 import {bayernRoute} from './bayern-workshop.js';
 import {adaptiveRoute} from './adaptive-daily.js';
@@ -100,6 +101,7 @@ export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
  if(path==='/pilot/courses-progress'||path==='/pilot/course-progress'||path==='/pilot/course-submit')return courseRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/student-profile'||path==='/pilot/student-analyze')return studentLearningRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/competency-profile')return competencyRoute(p,user,env,reply);
+ if(path==='/pilot/historical-status'||path==='/pilot/historical-run')return historicalRoute(path,p,user,env,reply,params,modelCall);
  if(path==='/pilot/student-abilities'||path==='/pilot/student-assess')return abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(['/pilot/rewards','/pilot/reward-add','/pilot/reward-disable','/pilot/reward-decide','/pilot/reward-redeem'].includes(path))return rewardRoute(path,p,user,env,reply);
  if(user.role!=='admin')return reply({error:'Die Testwerkstatt ist nur für Administratoren verfügbar.'},403);

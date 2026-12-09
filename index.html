@@ -78,7 +78,9 @@ body:has(#workDialog[open]),body:has(#inkDialog[open]){overflow:hidden}
 .cpTrend{font-size:13px;border-left:3px solid #a692d0;background:#f1edf9;padding:9px 10px;border-radius:0 8px 8px 0}
 .cpHistoryRow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #e4dfed}.cpHistoryRow:last-child{border-bottom:0}.cpHistoryRow>div{flex:1;min-width:0}.cpHistoryRow>strong{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:600px){.cpProgressBody{padding:0 8px 10px}.cpSeriesButton{flex-basis:80px;font-size:11px}.cpChart{padding:2px}.cpProgressStats strong{font-size:18px}}
-</style></head><body><header class="masthead"><div class="brand"><h1>ErörterungsCoach</h1><div>14 Tage · 20 Minuten Schreibtraining · Version 1.8.3.3</div></div><div class="actions"><span id="accountLabel" class="accountLabel"></span><span id="studentGradeBadge" class="studentGradeBadge" hidden></span><button id="adminOpen" hidden>Nutzerverwaltung</button><button id="learningOpen" hidden>Fähigkeitsstand</button><button id="campOpen" hidden>Trainingslager</button><button id="shopOpen" hidden>◉ Münzshop</button><button id="adaptiveOpen" hidden>Individuelle Tagesaufgabe · Test</button><button id="pilotOpen" hidden>Argument-Werkstatt · Test</button><button id="loginOpen" hidden>Anmelden</button><button id="overview">Lernstand</button><button id="logout" hidden>Abmelden</button><button id="settings">⚙ Einstellungen</button></div></header><main><aside class="trainingRail"><h2>Training</h2><button id="mobileDayToggle" type="button" aria-expanded="false" aria-controls="nav">Trainingstag auswählen</button><progress id="bar" max="14" value="0"></progress><p id="count"></p><div id="rewardStats" class="rewardstats"></div><nav id="nav" aria-label="Trainingstage"></nav></aside><section class="trainingDesk"><section id="personalDaily" class="personalDaily" aria-labelledby="personalDailyTitle" hidden></section><div class="flightBanner">
+
+.historicalPanel{margin:14px 0;padding:16px;border:1px solid #ded9ed;border-radius:14px;background:#fffdf8}.historicalPanel .actions{margin:12px 0;flex-wrap:wrap}.historicalPanel progress{display:block;width:100%;margin:12px 0;height:12px}.historicalPanel details{margin-top:10px}.historicalPanel small{display:block;line-height:1.55}.historicalPanel p{line-height:1.5}
+</style></head><body><header class="masthead"><div class="brand"><h1>ErörterungsCoach</h1><div>14 Tage · 20 Minuten Schreibtraining · Version 1.8.3.4</div></div><div class="actions"><span id="accountLabel" class="accountLabel"></span><span id="studentGradeBadge" class="studentGradeBadge" hidden></span><button id="adminOpen" hidden>Nutzerverwaltung</button><button id="learningOpen" hidden>Fähigkeitsstand</button><button id="campOpen" hidden>Trainingslager</button><button id="shopOpen" hidden>◉ Münzshop</button><button id="adaptiveOpen" hidden>Individuelle Tagesaufgabe · Test</button><button id="pilotOpen" hidden>Argument-Werkstatt · Test</button><button id="loginOpen" hidden>Anmelden</button><button id="overview">Lernstand</button><button id="logout" hidden>Abmelden</button><button id="settings">⚙ Einstellungen</button></div></header><main><aside class="trainingRail"><h2>Training</h2><button id="mobileDayToggle" type="button" aria-expanded="false" aria-controls="nav">Trainingstag auswählen</button><progress id="bar" max="14" value="0"></progress><p id="count"></p><div id="rewardStats" class="rewardstats"></div><nav id="nav" aria-label="Trainingstage"></nav></aside><section class="trainingDesk"><section id="personalDaily" class="personalDaily" aria-labelledby="personalDailyTitle" hidden></section><div class="flightBanner">
   <div class="flightArt" aria-hidden="true"></div>
   <div class="flightCopy"><small id="day"></small><h2 id="title"></h2><h3 id="topic"></h3></div>
 </div>
@@ -302,7 +304,7 @@ function installCurriculum(){
  if(curriculumDays[d]==='new'){const [title,topic,t,p,b]=newCurriculum[d];lessons[d]=[title,topic,''];tasks[d]=t;planning[d]=p;bbbf[d]=b}else{lessons[d]=old.lessons[d];tasks[d]=old.tasks[d];planning[d]=old.planning[d];bbbf[d]=old.bbbf[d]}}
 }
 async function accountApi(path,p={},auth=token){
- const response=await fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify(p),signal:AbortSignal.timeout(path==='/expert'?90000:60000)});
+ const response=await fetch(url+path,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{Authorization:'Bearer '+auth}:{})},body:JSON.stringify(p),signal:AbortSignal.timeout(path==='/pilot/historical-run'?155000:path==='/expert'?90000:60000)});
  let f;try{f=await response.json()}catch{throw Error('Serverantwort ungültig.')}
  if(!response.ok){const e=Error(f.error||'Serverfehler');e.status=response.status;throw e}return f;
 }
@@ -807,7 +809,73 @@ function showTrainingHistory(box,f,allowReset){
 }
 async function showOwnHistory(){const box=$('adminDetail');box.replaceChildren();try{if(!isAdmin())return;if(!await syncNow())throw Error('Eigene Testaufgaben noch nicht synchronisiert.');const f=await accountApi('/admin/detail',{userId:account.id});el('h3',f.user.displayName+' – eigene Testaufgaben',box);showTrainingHistory(box,f,false)}catch(e){$('adminError').textContent=e.message}}
 
-async function showUser(id){const box=$('adminDetail');box.replaceChildren();try{const f=await accountApi('/admin/detail',{userId:id});el('h3',f.user.displayName+' – Lernfortschritt',box);const profilePanel=document.createElement('section');profilePanel.className='resultCard studentProfilePanel';box.append(profilePanel);el('h3','Schülerprofil',profilePanel);el('p','Gymnasium Bayern · Wissensbasis 2.0.0',profilePanel);const profileStatus=el('p','Profil wird geladen …',profilePanel);const profileOwner=account?.id;try{const result=await accountApi('/admin/student-profile',{userId:id});if(!profilePanel.isConnected||account?.id!==profileOwner||!isAdmin())return;profileStatus.textContent='';const gradeLabel=el('label','Jahrgangsstufe',profilePanel);gradeLabel.className='profileField';const gradeSelect=document.createElement('select');gradeSelect.setAttribute('aria-label','Jahrgangsstufe');gradeLabel.append(gradeSelect);gradeSelect.add(new Option('Bitte auswählen',''));for(let g=8;g<=13;g++)gradeSelect.add(new Option('Klasse '+g,String(g)));gradeSelect.value=result.profile.grade===null?'':String(result.profile.grade);const difficultyLabel=el('label','Trainingsschwierigkeit',profilePanel);difficultyLabel.className='profileField';const difficultySelect=document.createElement('select');difficultySelect.setAttribute('aria-label','Trainingsschwierigkeit');difficultyLabel.append(difficultySelect);for(const [value,label] of [['adaptive','Adaptiv nach Fähigkeitsstand'],['grade','Entsprechend der Klassenstufe'],['advanced','Besonders anspruchsvoll']])difficultySelect.add(new Option(label,value));difficultySelect.value=result.profile.difficulty;const standard=el('p','',profilePanel);const profileSave=el('button','Profil speichern',profilePanel);profileSave.className='primary';const refreshProfile=()=>{standard.textContent=gradeSelect.value?'Bewertungsmaßstab: Jahrgangsstufe '+gradeSelect.value+' (nach Aktivierung der neuen Didaktik)':'Noch keine Jahrgangsstufe festgelegt.';profileSave.disabled=!gradeSelect.value};gradeSelect.onchange=refreshProfile;refreshProfile();profileSave.onclick=async()=>{if(!isAdmin()||account?.id!==profileOwner)return;profileSave.disabled=true;gradeSelect.disabled=true;difficultySelect.disabled=true;try{await accountApi('/admin/student-profile',{userId:id,profile:{grade:Number(gradeSelect.value),difficulty:difficultySelect.value}});profileStatus.textContent='Profil gespeichert.'}catch(e){profileStatus.textContent=e.message}finally{gradeSelect.disabled=false;difficultySelect.disabled=false;refreshProfile()}}}catch(e){profileStatus.textContent='Profil nicht verfügbar: '+e.message}if(!profilePanel.isConnected||account?.id!==profileOwner)return;const cp=el('section','',box);cp.className='resultCard';const cpOpen=el('button','Fähigkeitsstand ansehen',cp);const cpBody=el('div','',cp);cpOpen.onclick=async()=>{if(cpOpen.disabled)return;cpOpen.disabled=true;const auth=token;cpBody.textContent='Wird geladen …';try{const result=await accountApi('/pilot/competency-profile',{userId:id});if(cpBody.isConnected&&token===auth&&isAdmin())window.coachCompetencyUI.render(cpBody,result,{admin:true})}catch(e){if(cpBody.isConnected&&token===auth)cpBody.textContent=e.message}finally{cpOpen.disabled=false}};showTrainingHistory(box,f,true);
+function mountHistoricalDiagnosis(box,userId,profileButton){
+ const panel=el('section','',box);panel.className='resultCard historicalPanel';
+ el('h3','Bisherige Texte nachdiagnostizieren',panel);
+ el('p','Erste gespeicherte Fassungen nach der neuen Didaktik bewerten. Alte Korrekturen, Sterne und Münzen ändern sich nicht.',panel);
+ el('small','Es gilt die jetzt gespeicherte Klassenstufe. Bei älteren Texten ist frühere Hilfe oft nicht nachvollziehbar. Bei Foto- und Stifteingaben wird nur die gespeicherte Texterkennung verwendet. Frühere Bezugstexte werden soweit möglich rekonstruiert.',panel).className='muted';
+ const actions=el('div','',panel);actions.className='actions';
+ const refresh=el('button','Verfügbare Texte prüfen',actions),start=el('button','Nachdiagnostik starten',actions),stop=el('button','Nach aktueller Aufgabe stoppen',actions);
+ start.className='primary';start.disabled=true;stop.hidden=true;
+ const status=el('p','Noch nicht geprüft. Die Prüfung selbst kostet keine KI-Aufrufe.',panel);status.setAttribute('role','status');
+ const info=el('div','',panel);let plan=null,running=false,stopRequested=false;const auth=token;
+ const alive=()=>panel.isConnected&&$('adminDialog').open&&token===auth&&isAdmin();
+ const costs=(input,output)=>input*2/1e6+output*10/1e6;
+ const money=n=>new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:3}).format(n);
+ function renderPlan(v){
+  plan=v;info.replaceChildren();
+  el('strong','Klasse '+v.grade+' · '+v.model,info);
+  const total=v.tasks.length,pr=el('progress','',info);pr.max=Math.max(total,1);pr.value=v.done;
+  el('p',v.done+' / '+total+' nachdiagnostiziert · '+v.pending+' offen'+(v.running?' · '+v.running+' in Bearbeitung':''),info);
+  el('small','Bereits erfasster Verbrauch: '+v.usage.input.toLocaleString('de-DE')+' Eingabe- und '+v.usage.output.toLocaleString('de-DE')+' Ausgabetoken. Rechnerischer Betrag: '+money(costs(v.usage.input,v.usage.output))+'.',info);
+  const approx=v.done&&!v.usage.missing&&v.usage.input+v.usage.output>0?costs(v.usage.input,v.usage.output)/v.done:costs(10000,2500);
+  el('p','Grobe Kostenschätzung für '+v.pending+' offene Texte: '+money(approx*v.pending)+(v.done&&!v.usage.missing&&v.usage.input+v.usage.output>0?' (bisheriger Verbrauch pro Text)':' (Beispiel mit 10.000 Eingabe- und 2.500 Ausgabetoken je Text)')+'.',info);
+  el('small','Rechenannahme: 2 US-$ / Mio. Eingabetoken und 10 US-$ / Mio. Ausgabetoken, ohne Cache-Rabatte. Keine verbindliche Preisangabe. Fehlgeschlagene Anfragen oder fehlende Nutzungsdaten können zusätzliche Kosten verursachen.',info).className='muted';
+  if(v.usage.missing)el('small','Für '+v.usage.missing+' erfolgreiche Modellantworten fehlen Tokenangaben.',info);
+  const list=el('details','',info);el('summary','Texte und Status anzeigen',list);
+  for(const t of v.tasks){const [d,p]=t.key.split('-').map(Number);el('p','Tag '+(d+1)+' · Aufgabe '+(p+1)+' · '+({done:'Nachdiagnostiziert',running:'In Bearbeitung',pending:'Offen'}[t.status])+(t.mode==='transcript'?' · gespeicherte Texterkennung':''),list)}
+  if(v.excluded.length){const skipped=el('details','',info);el('summary',v.excluded.length+' übersprungene Aufgaben',skipped);for(const t of v.excluded){const [d,p]=t.key.split('-').map(Number);el('p','Tag '+(d+1)+' · Aufgabe '+(p+1)+': '+t.reason,skipped)}}
+  start.disabled=running||!v.pending||v.running>0;
+  start.textContent=v.done?'Offene Texte weiter nachdiagnostizieren':'Nachdiagnostik starten';
+ }
+ async function load(){
+  const v=await accountApi('/pilot/historical-status',{userId},auth);
+  if(!alive())return null;renderPlan(v);return v;
+ }
+ refresh.onclick=async()=>{if(running||!alive())return;refresh.disabled=true;start.disabled=true;status.textContent='Gespeicherte Erstfassungen werden geprüft …';try{const v=await load();if(v)status.textContent=v.running?'Eine Anfrage läuft bereits. Bitte später aktualisieren.':v.pending?'Bereit. Noch keine neuen KI-Aufrufe gestartet.':'Keine offenen, sicher zuordenbaren Erstfassungen.'}catch(e){if(alive())status.textContent=e.message}finally{refresh.disabled=false}};
+ stop.onclick=()=>{stopRequested=true;stop.disabled=true;status.textContent='Die aktuelle Aufgabe wird noch abgeschlossen. Danach stoppt der Lauf.'};
+ start.onclick=async()=>{
+  if(running||!alive()||!plan?.pending||plan.running)return;
+  const approved=plan,queue=approved.tasks.filter(t=>t.status==='pending');
+  if(!confirm(queue.length+' ältere Erstfassungen in Klasse '+approved.grade+' mit GPT-6.2 Sol nachdiagnostizieren? Dabei entstehen API-Kosten. Die alten Aufgabenbewertungen bleiben unverändert.'))return;
+  running=true;stopRequested=false;start.disabled=true;refresh.disabled=true;stop.hidden=false;stop.disabled=false;
+  let completed=0,failed=false;
+  try{
+   for(const t of queue){
+    if(stopRequested||!alive())break;
+    const [d,p]=t.key.split('-').map(Number);
+    status.textContent='Nachdiagnose '+(completed+1)+' von '+queue.length+' · Tag '+(d+1)+', Aufgabe '+(p+1)+' …';
+    const result=await accountApi('/pilot/historical-run',{userId,grade:approved.grade,key:t.key,requestId:t.requestId},auth);
+    completed++;
+    if(!alive())break;
+    // Keep progress visible without adding a read request for every paid call.
+    const updated={...plan,usage:{input:plan.usage.input+(result.usage?.input||0),output:plan.usage.output+(result.usage?.output||0),missing:plan.usage.missing+(result.usage?.missing||0)},tasks:plan.tasks.map(x=>x.requestId===t.requestId?{...x,status:'done'}:x)};
+    updated.done=updated.tasks.filter(x=>x.status==='done').length;updated.pending=updated.tasks.filter(x=>x.status==='pending').length;
+    // Exact token totals are refreshed from D1 at the end of the run.
+    renderPlan(updated);
+    if(stopRequested)break;
+   }
+  }catch(e){failed=true;if(alive())status.textContent='Unterbrochen: '+e.message+' Bereits gespeicherte Ergebnisse bleiben erhalten.'}
+  finally{
+   running=false;stop.hidden=true;refresh.disabled=false;
+   if(alive()){
+    try{const v=await load();if(v&&!failed)status.textContent=v.pending||v.running?'Lauf beendet. Offene Texte können später bearbeitet werden.':'Nachdiagnostik abgeschlossen.';if(completed)profileButton.click()}catch(e){status.textContent='Aktualisierung fehlgeschlagen: '+e.message;start.disabled=true}
+   }
+  }
+ };
+}
+
+async function showUser(id){const box=$('adminDetail');box.replaceChildren();try{const f=await accountApi('/admin/detail',{userId:id});el('h3',f.user.displayName+' – Lernfortschritt',box);const profilePanel=document.createElement('section');profilePanel.className='resultCard studentProfilePanel';box.append(profilePanel);el('h3','Schülerprofil',profilePanel);el('p','Gymnasium Bayern · Wissensbasis 2.0.0',profilePanel);const profileStatus=el('p','Profil wird geladen …',profilePanel);const profileOwner=account?.id;try{const result=await accountApi('/admin/student-profile',{userId:id});if(!profilePanel.isConnected||account?.id!==profileOwner||!isAdmin())return;profileStatus.textContent='';const gradeLabel=el('label','Jahrgangsstufe',profilePanel);gradeLabel.className='profileField';const gradeSelect=document.createElement('select');gradeSelect.setAttribute('aria-label','Jahrgangsstufe');gradeLabel.append(gradeSelect);gradeSelect.add(new Option('Bitte auswählen',''));for(let g=8;g<=13;g++)gradeSelect.add(new Option('Klasse '+g,String(g)));gradeSelect.value=result.profile.grade===null?'':String(result.profile.grade);const difficultyLabel=el('label','Trainingsschwierigkeit',profilePanel);difficultyLabel.className='profileField';const difficultySelect=document.createElement('select');difficultySelect.setAttribute('aria-label','Trainingsschwierigkeit');difficultyLabel.append(difficultySelect);for(const [value,label] of [['adaptive','Adaptiv nach Fähigkeitsstand'],['grade','Entsprechend der Klassenstufe'],['advanced','Besonders anspruchsvoll']])difficultySelect.add(new Option(label,value));difficultySelect.value=result.profile.difficulty;const standard=el('p','',profilePanel);const profileSave=el('button','Profil speichern',profilePanel);profileSave.className='primary';const refreshProfile=()=>{standard.textContent=gradeSelect.value?'Bewertungsmaßstab: Jahrgangsstufe '+gradeSelect.value+' (nach Aktivierung der neuen Didaktik)':'Noch keine Jahrgangsstufe festgelegt.';profileSave.disabled=!gradeSelect.value};gradeSelect.onchange=refreshProfile;refreshProfile();profileSave.onclick=async()=>{if(!isAdmin()||account?.id!==profileOwner)return;profileSave.disabled=true;gradeSelect.disabled=true;difficultySelect.disabled=true;try{await accountApi('/admin/student-profile',{userId:id,profile:{grade:Number(gradeSelect.value),difficulty:difficultySelect.value}});profileStatus.textContent='Profil gespeichert.'}catch(e){profileStatus.textContent=e.message}finally{gradeSelect.disabled=false;difficultySelect.disabled=false;refreshProfile()}}}catch(e){profileStatus.textContent='Profil nicht verfügbar: '+e.message}if(!profilePanel.isConnected||account?.id!==profileOwner)return;const cp=el('section','',box);cp.className='resultCard';const cpOpen=el('button','Fähigkeitsstand ansehen',cp);const cpBody=el('div','',cp);cpOpen.onclick=async()=>{if(cpOpen.disabled)return;cpOpen.disabled=true;const auth=token;cpBody.textContent='Wird geladen …';try{const result=await accountApi('/pilot/competency-profile',{userId:id});if(cpBody.isConnected&&token===auth&&isAdmin())window.coachCompetencyUI.render(cpBody,result,{admin:true})}catch(e){if(cpBody.isConnected&&token===auth)cpBody.textContent=e.message}finally{cpOpen.disabled=false}};mountHistoricalDiagnosis(box,id,cpOpen);showTrainingHistory(box,f,true);
  const actions=document.createElement('div');actions.className='actions';box.append(actions);const all=el('button','Gesamten Lernstand zurücksetzen',actions);all.className='adminDanger';all.onclick=()=>resetUser(f.user,null);const pw=el('button','Passwort neu setzen',actions);pw.onclick=async()=>{const password=prompt('Neues Passwort (mindestens 12 Zeichen):');if(!password)return;const confirmName=prompt('Zur Bestätigung Benutzername eingeben: '+f.user.username);if(confirmName!==f.user.username)return;try{await accountApi('/admin/password',{userId:id,password,confirm:confirmName});alert('Passwort geändert. Alte Sitzungen wurden abgemeldet.')}catch(e){$('adminError').textContent=e.message}};
  }catch(e){$('adminError').textContent=e.message}}
 async function resetUser(u,d){const what=d===null?'den gesamten Lernstand':'Tag '+(d+1)+' und alle späteren Tage';if(!confirm('Für '+u.displayName+' '+what+' unwiderruflich löschen? Auch die zugehörigen Bilder werden gelöscht.'))return;const c=prompt('Bitte zur Bestätigung den Benutzernamen eingeben: '+u.username);if(c!==u.username)return;try{await accountApi('/admin/reset',{userId:u.id,scope:d===null?'all':'day',day:d,confirm:c});await listUsers();await showUser(u.id)}catch(e){$('adminError').textContent=e.message}}
@@ -881,5 +949,5 @@ function loggedInUI(){refreshStudentGrade();$('adaptiveOpen').hidden=!isAdmin();
 
 loggedOutUI();showLogin();
 </script>
-<script src="./pilot-v1.8.1.4.js?v=1.8.2.5"></script><script src="./competency-ui-v1.8.3.3.js"></script><script src="./learning-v1.7.6.8.js?v=1.8.3.2"></script><script src="./adaptive-v1.7.6.3.js"></script><script src="./personal-v1.7.6.8.js"></script>
+<script src="./pilot-v1.8.1.4.js?v=1.8.2.5"></script><script src="./competency-ui-v1.8.3.3.js?v=1.8.3.4"></script><script src="./learning-v1.7.6.8.js?v=1.8.3.2"></script><script src="./adaptive-v1.7.6.3.js"></script><script src="./personal-v1.7.6.8.js"></script>
 </body></html>
