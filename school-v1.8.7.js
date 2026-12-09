@@ -39,7 +39,7 @@
  }
  async function leave(close=false){
   if(busy||photoBusy)return;
-  if(dirty&&!(await flush())&&!confirm('Nicht gespeicherte Änderungen gehen verloren. Trotzdem verlassen?'))return;
+  if((dirty||saving)&&!(await flush())&&!confirm('Nicht gespeicherte Änderungen gehen verloren. Trotzdem verlassen?'))return;
   if(photo&&record?.status==='draft'&&!confirm('Das ausgewählte Foto wurde noch nicht eingereicht. Trotzdem verlassen?'))return;
   gen++;stopClock();clearTimeout(saveTimer);dirty=false;photo=null;record=null;answer=null;plan=null;
   if(close){dialog.close();return}
@@ -117,6 +117,7 @@
    if(r.mode==='workshop')sourceCards(aside,r.pieces);
   }else{
    note(work,'Schreibe auf Papier und reiche ein gut lesbares Foto ein. Derzeit wird ein Foto pro Schulaufgabe unterstützt.');
+   if(r.mode==='workshop'&&r.pieces?.length){const refs=add(work,'details','','schoolPiece');add(refs,'summary','Bisherige eigene Texte ansehen');for(const x of r.pieces){if(x.planning)continue;const d=add(refs,'details');add(d,'summary',x.label);note(d,x.task);add(d,'p',x.text)}}
    const preview=add(work,'img','','schoolPhoto');preview.alt='Foto deines Schreibblatts';preview.hidden=!photo;if(photo)preview.src=photo;
    if(r.imageId&&!photo){const g=gen;api('image',{id:r.id}).then(f=>{if(alive(g)&&preview.isConnected&&f.image){preview.src=f.image;preview.hidden=false}}).catch(e=>{if(alive(g))show(e.message)})}
    if(editable){const file=add(work,'input');file.type='file';file.accept='image/*';file.setAttribute('aria-label','Foto auswählen');file.onchange=async()=>{if(!file.files?.[0]||photoBusy||busy)return;const g=gen;photoBusy=true;show('Foto wird vorbereitet …');try{const v=await fileImage(file.files[0]);if(alive(g)){photo=v;preview.src=v;preview.hidden=false;show('Foto bereit. Es wird beim Einreichen gespeichert.')}}catch(e){if(alive(g))show(e.message)}finally{photoBusy=false}}}
@@ -132,7 +133,9 @@
  }
  async function submit(){
   if(busy||photoBusy||readonly||!record)return;
+  if(record.status==='draft'&&record.input==='text'&&saving){await saving;if(busy||!record)return}
   if(record.status==='draft'&&record.input==='text'&&!timedOut()&&dirty&&!await flush())return;
+  if(busy||!record)return;
   if(record.status==='draft'&&record.input==='text'&&timedOut()&&dirty&&!confirm('Die Schreibzeit ist abgelaufen. Nur die zuletzt gespeicherte Fassung wird bewertet. Fortfahren?'))return;
   if(record.status==='draft'&&record.input==='photo'&&!photo){show('Wähle zuerst ein Foto aus.');return}
   if(!confirm('Diese Fassung jetzt zur Korrektur abgeben? Danach kann sie nicht mehr geändert werden.'))return;
