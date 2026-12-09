@@ -218,7 +218,7 @@
  }
  function open(which){if(!canLearn()||busy)return;session++;profile=null;courses={};wallet=null;pending=null;drafts.clear();dialog.showModal();load(which)}
  $('learningOpen').onclick=()=>open('abilities');$('campOpen').onclick=()=>open('camp');$('shopOpen').onclick=()=>open('shop');
- window.addEventListener('coach:writing-saved',e=>{if(/^(?:[0-9]|1[0-3])-[0-2]$/.test(e.detail?.key||''))queueDiagnosis(e.detail.key,true)});
+ window.addEventListener('coach:writing-saved',e=>{if(!/^(?:[0-9]|1[0-3])-[0-2]$/.test(e.detail?.key||''))return;if(e.detail.alreadyAssessed){window.dispatchEvent(new Event('coach:diagnosis-saved'));return}queueDiagnosis(e.detail.key,true)});
  $('learningBack').onclick=()=>{if(busy)return;if(view==='ability')renderAbilities();else if(view==='course')load('camp');else if(view==='exercise'||view==='correction')renderCourse(active);else load(home)};
  window.addEventListener('coach:adaptive-needs-diagnosis',async()=>{if(isAdmin()||!canLearn()||!token)return;const auth=token;try{const p=await api('student-abilities');if(auth===token)for(const item of [...(p.pending||[]),...(p.pendingTransfer||[])])queueDiagnosis(item.key,false,!!item.firstOnly)}catch{}});
  $('learningClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{session++;root.replaceChildren();profile=null;courses={};wallet=null;pending=null;drafts.clear()});
