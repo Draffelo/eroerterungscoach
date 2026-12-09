@@ -67,7 +67,8 @@ export async function knowledgeCoachingRoute(path,p,user,env,reply,chooseModel,p
     if(attempt){task=taskFor(state,p.key,attempt);grade=gradeOk(attempt.feedback?.grade)?attempt.feedback.grade:await currentGrade(db,user)}
    }else{
     task=taskFor(state,p.key,{guideVersion:p.guideVersion});
-    if(!task||resolveDailyTask({key:p.key,guideVersion:p.guideVersion,topic:task.topic,task:p.task}).id!==task.id)return reply({error:'Arbeitsauftrag stimmt nicht mit der gespeicherten Aufgabe überein.'},409);
+    let requested=null;try{if(task)requested=resolveDailyTask({key:p.key,guideVersion:p.guideVersion,topic:task.topic,task:p.task})}catch{}
+    if(!task||requested?.id!==task.id)return reply({error:'Arbeitsauftrag stimmt nicht mit der gespeicherten Aufgabe überein. Bitte lade die Seite neu.'},409);
     grade=await currentGrade(db,user);
    }
    if(task){
