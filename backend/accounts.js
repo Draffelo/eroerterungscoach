@@ -37,7 +37,7 @@ export async function accountRoute(req,env,path,reply){
  const db=env.COACH_DB;
  try{
  if(path==='/account/status'){const admin=await db.prepare("SELECT id FROM coach_users WHERE role='admin' LIMIT 1").first();return reply({setupRequired:!admin})}
- const cap=path==='/account/image-put'?1950000:path==='/account/save'?1800000:20000;
+ const cap=path==='/account/image-put'?1950000:['/account/save','/account/admin-training-save'].includes(path)?1800000:20000;
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
  const raw=await req.text();if(raw.length>cap)return reply({error:'Anfrage zu groß.'},413);
  let p;try{p=JSON.parse(raw||'{}')}catch{return reply({error:'Ungültige Anfrage.'},400)}
@@ -65,7 +65,8 @@ export async function accountRoute(req,env,path,reply){
   return reply({profile:row||{grade:null,difficulty:'adaptive'},knowledgeVersion:'2.0.0'});
  }
  if(path==='/account/state')return reply(parseState(await stateRow(db,user.id)));
- if(path==='/account/save'){
+ if(path==='/account/save'||path==='/account/admin-training-save'){
+  if(path==='/account/admin-training-save'&&user.role!=='admin')return reply({error:'Kein Zugriff.'},403);
   if(!validState(p.state)||!Number.isInteger(p.revision)||!Number.isInteger(p.epoch))return reply({error:'Ungültiger Lernstand.'},400);
   let next=p.state;
   if(user.role==='admin'){const row=await stateRow(db,user.id);const stored=JSON.parse(row.state_json||'{}');next={...stored,data:p.state.data,curriculumDays:p.state.curriculumDays,legacy:p.state.legacy||{}};}
