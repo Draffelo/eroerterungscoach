@@ -36,10 +36,10 @@ function taskMeta(state,key,a){
  return {key,day:day+1,part:part+1,topic:d.topic,taskVersion:version,planning:!!d.tasks[part].planning};
 }
 // The six workshop days are one topic, not six independent transfer contexts.
-const topicGroups={legacy:['phone','transport','uniform','start','social','homework','ai','food','sport','helmet','mixed','survey-phone','returns','transport'],new:['phone','transport','uniform','start','social','homework','ai','returns','returns','returns','returns','returns','returns','transport']};
+const topicGroups={legacy:['phone','transport','uniform','start','social','homework','ai','food','sport','helmet','mixed','phone','returns','transport'],new:['phone','transport','uniform','start','social','homework','ai','returns','returns','returns','returns','returns','returns','transport']};
 function transferMeta(state,key,a,meta){
  const group=(meta.taskVersion==='legacy'?topicGroups.legacy:topicGroups.new)[meta.day-1];
- const task=taskFor(state,key,a);
+ let task=null;try{task=taskFor(state,key,a)}catch{}
  const revisionTask=meta.taskVersion==='legacy'?['7-2','9-2','10-0','10-1','10-2','11-2','12-0'].includes(key):key==='12-2';
  const at=timestamp(a);
  let priorHelp=false;
