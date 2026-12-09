@@ -42,8 +42,8 @@
  function redText(parent,answer,errors){
   const paper=add(parent,'div','','pilotPaper'),line=add(paper,'div','','pilotPaperText');
   const marks=errors.map(x=>({...x,start:answer.indexOf(x.quote)})).filter(x=>x.start>=0&&answer.indexOf(x.quote,x.start+1)<0).sort((a,b)=>a.start-b.start||b.quote.length-a.quote.length);
-  let pos=0;for(const x of marks){if(x.start<pos)continue;line.append(document.createTextNode(answer.slice(pos,x.start)));const mark=add(line,'span','','pilotMark');add(mark,'span',x.correction||'streichen','pilotReplacement');add(mark,'del',x.quote);add(mark,'sup',{spelling:'R',grammar:'G',punctuation:'K'}[x.category]);pos=x.start+x.quote.length}line.append(document.createTextNode(answer.slice(pos)));
-  add(parent,'small','R = Rechtschreibung · G = Grammatik · K = Zeichensetzung. Mehrdeutige Belege stehen nur in der Liste.');
+  let pos=0;for(const x of marks){if(x.start<pos)continue;line.append(document.createTextNode(answer.slice(pos,x.start)));const mark=add(line,'span','','pilotMark');add(mark,'span',x.correction||'streichen','pilotReplacement');add(mark,'del',x.quote);add(mark,'sup',{spelling:'R',grammar:'G',punctuation:'Z',expression:'A'}[x.category]);pos=x.start+x.quote.length}line.append(document.createTextNode(answer.slice(pos)));
+  add(parent,'small','R = Rechtschreibung · Z = Zeichensetzung · G = Grammatik · A = Ausdruck · W = Wiederholung. Mehrdeutige Belege stehen nur in der Liste.');
  }
  function scoreCard(parent,a,t,cal=false){
   const f=a.feedback,byId=Object.fromEntries(t.criteria.map(x=>[x.id,x]));
@@ -59,8 +59,8 @@
    if(x.quote)add(d,'blockquote',x.quote,'pilotQuote');add(d,'p',x.reason);if(x.next_action)add(d,'p','Nächster Schritt: '+x.next_action);add(d,'small','Fundstellen: '+x.evidence_ids.join(', '));
   }
   const lang=add(parent,'details','','resultCard pilotCard');add(lang,'summary','✎ Rotstiftkorrektur · '+f.language_errors.length+' Sprachfehler');redText(lang,a.answer,f.language_errors);
-  for(const x of f.language_errors){const n=add(lang,'div','','pilotCorrection');add(n,'del',x.quote);add(n,'strong',' → '+(x.correction||'streichen'));add(n,'small',x.explanation)}
-  if(f.style_suggestions.length){const d=add(parent,'details','','resultCard pilotCard');add(d,'summary','Freiwillige Stilvarianten');for(const x of f.style_suggestions){add(d,'blockquote',x.quote,'pilotQuote');add(d,'strong',x.alternative);add(d,'p',x.reason)}}
+  for(const x of f.language_errors){const n=add(lang,'div','','pilotCorrection');add(n,'del',x.quote);add(n,'strong',' → '+(x.correction||'streichen'));add(n,'small',({spelling:'R',grammar:'G',punctuation:'Z',expression:'A'}[x.category]||'')+': '+x.explanation)}
+  if(f.style_suggestions.length){const d=add(parent,'details','','resultCard pilotCard');add(d,'summary','Freiwillige Stilvarianten (blau)');for(const x of f.style_suggestions){const group=add(d,'div','','pilotOptional');add(group,'blockquote',x.quote,'pilotQuote');add(group,'strong',(x.category==='repetition'||(!x.category&&/\b(?:Wortwiederholung|Wiederholung|Wiederholungen)\b/i.test(x.reason||''))?'W*':'A*')+' · '+x.alternative);add(group,'p',x.reason)}}
   if(!cal&&a.expertAvailable){const ex=card(parent,'Expertenhinweis','Denkhilfe statt Ersatztext');const b=add(ex,'button','Hinweis abrufen');const id=slot.slotId;b.onclick=async()=>{b.disabled=true;try{const f=await api('expert',{slotId:id,attemptId:a.id});add(ex,'p',f.hint||'Kein zusätzlicher Hinweis.');add(ex,'small','Weitere Fassungen gelten nach diesem Abruf als unterstützt.');b.remove()}catch(e){status(e.message);b.disabled=false}}}
  }
  function showResult(){
