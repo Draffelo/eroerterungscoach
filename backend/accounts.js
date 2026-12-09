@@ -30,7 +30,7 @@ function parseState(row){return {state:JSON.parse(row.state_json),revision:row.r
 function validState(s){
  if(!s||typeof s!=='object'||Array.isArray(s)||!s.data||typeof s.data!=='object'||Array.isArray(s.data)||!s.curriculumDays||typeof s.curriculumDays!=='object')return false;
  if(Object.keys(s.data).length>42||Object.keys(s.curriculumDays).length>14)return false;
- return Object.entries(s.data).every(([k,v])=>/^(?:[0-9]|1[0-3])-[0-2]$/.test(k)&&v&&typeof v.answer==='string'&&v.answer.length<=6000&&Array.isArray(v.attempts)&&v.attempts.length<=30&&typeof v.done==='boolean')&&Object.entries(s.curriculumDays).every(([k,v])=>/^(?:[0-9]|1[0-3])$/.test(k)&&['legacy','new'].includes(v));
+ return Object.entries(s.data).every(([k,v])=>/^(?:[0-9]|1[0-3])-[0-2]$/.test(k)&&v&&typeof v.answer==='string'&&v.answer.length<=6000&&Array.isArray(v.attempts)&&v.attempts.length<=30&&(v.archivedAttempts===undefined||Array.isArray(v.archivedAttempts)&&v.archivedAttempts.length<=300)&&typeof v.done==='boolean')&&Object.entries(s.curriculumDays).every(([k,v])=>/^(?:[0-9]|1[0-3])$/.test(k)&&['legacy','new'].includes(v));
 }
 export async function accountRoute(req,env,path,reply){
  if(!env.COACH_DB)return reply({error:'Nutzerverwaltung noch nicht eingerichtet. D1-Bindung COACH_DB fehlt.'},503);
@@ -67,7 +67,9 @@ export async function accountRoute(req,env,path,reply){
  if(path==='/account/state')return reply(parseState(await stateRow(db,user.id)));
  if(path==='/account/save'){
   if(!validState(p.state)||!Number.isInteger(p.revision)||!Number.isInteger(p.epoch))return reply({error:'Ungültiger Lernstand.'},400);
-  const serialized=JSON.stringify(p.state);if(encoder.encode(serialized).length>1700000)return reply({error:'Lernstand zu groß. Bitte exportieren.'},413);
+  let next=p.state;
+  if(user.role==='admin'){const row=await stateRow(db,user.id);const stored=JSON.parse(row.state_json||'{}');next={...stored,data:p.state.data,curriculumDays:p.state.curriculumDays,legacy:p.state.legacy||{}};}
+  const serialized=JSON.stringify(next);if(encoder.encode(serialized).length>1700000)return reply({error:'Lernstand zu groß. Bitte exportieren.'},413);
   const res=await db.prepare('UPDATE coach_progress SET state_json=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND revision=? AND epoch=?').bind(serialized,user.id,p.revision,p.epoch).run();
   if(!res.meta.changes)return reply({error:'Lernstand wurde auf einem anderen Gerät geändert oder zurückgesetzt. Bitte neu anmelden.'},409);
   return reply({revision:p.revision+1,epoch:p.epoch});
@@ -91,14 +93,21 @@ export async function accountRoute(req,env,path,reply){
   const state=JSON.parse(row.state_json||'{}');state.modelSettings=Object.fromEntries(keys.map(k=>[k,p.models[k]]));
   const result=await db.prepare('UPDATE coach_progress SET state_json=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND revision=?').bind(JSON.stringify(state),user.id,row.revision).run();
   if(!result.meta.changes)return reply({error:'Einstellungen wurden gleichzeitig geändert. Bitte erneut öffnen.'},409);
-  return reply({models:state.modelSettings});
+  return reply({models:state.modelSettings,revision:row.revision+1});
  }
  if(path==='/admin/users'){
   const rows=await db.prepare("SELECT u.id,u.username,u.display_name,u.role,p.state_json,p.updated_at FROM coach_users u LEFT JOIN coach_progress p ON p.user_id=u.id WHERE u.role='student' ORDER BY u.username").all();
-  return reply({users:rows.results.map(u=>{const s=JSON.parse(u.state_json||'{}'),entries=Object.values(s.data||{});return {...safeUser(u),completed:entries.filter(e=>e.done&&e.attempts?.at(-1)?.feedback?.passed===true).length,attempts:entries.reduce((n,e)=>n+(e.attempts?.length||0),0),updatedAt:u.updated_at}})});
+  return reply({users:rows.results.map(u=>{const s=JSON.parse(u.state_json||'{}'),entries=Object.values(s.data||{});return {...safeUser(u),completed:entries.filter(e=>e.done&&e.attempts?.at(-1)?.feedback?.passed===true).length,attempts:entries.reduce((n,e)=>n+(e.attempts?.length||0)+(e.archivedAttempts?.length||0),0),updatedAt:u.updated_at}})});
  }
  if(path==='/admin/create'){const u=await makeUser(db,p,'student');return reply({user:u})}
- const target=await db.prepare("SELECT id,username,display_name,role FROM coach_users WHERE id=? AND role='student'").bind(String(p.userId||'')).first();if(!target)return reply({error:'Nutzer nicht gefunden.'},404);
+ const ownHistory=['/admin/detail','/admin/image-get'].includes(path)&&p.userId===user.id;
+ const target=await db.prepare(ownHistory?"SELECT id,username,display_name,role FROM coach_users WHERE id=? AND role='admin'":"SELECT id,username,display_name,role FROM coach_users WHERE id=? AND role='student'").bind(String(p.userId||'')).first();if(!target)return reply({error:'Nutzer nicht gefunden.'},404);
+ if(path==='/admin/image-get'){
+  if(!validImageId(p.id)||!p.id.startsWith('attempt-'))return reply({error:'Ungültige Bild-ID.'},400);
+  const state=JSON.parse((await stateRow(db,target.id)).state_json||'{}');
+  if(!Object.values(state.data||{}).some(e=>[...(e.archivedAttempts||[]),...(e.attempts||[])].some(a=>a.imageId===p.id)))return reply({error:'Einsendung nicht gefunden.'},404);
+  const row=await db.prepare('SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?').bind(target.id,p.id).first();return reply({image:row?.image_data||null});
+ }
  if(path==='/admin/student-profile'){
   if(p.profile===undefined){
    const row=await db.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(target.id).first();
