@@ -1,3 +1,4 @@
+import {isNativeAssessment,legacyProjection,readProfileGrade,orderedSubmissions} from './competency-profile.js';
 import {canUseLearning} from './language-course.js';
 import {dailyCurriculum} from './daily-curriculum.js';
 import {validatePatterns,diagnosticSchema,languageDiagnosticPrompt,buildLanguageProfile} from './language-pilot.js';
@@ -7,10 +8,10 @@ const labels={argument:'Argumentation',evidence:'Beispiele und Belege',starts:'S
 export function dailyTexts(state,firstOnly=false){
  const out=[];
  for(let day=0;day<14;day++)for(let part=0;part<3;part++){
-  const key=day+'-'+part,attempts=state.data?.[key]?.attempts,a=firstOnly?attempts?.[0]:attempts?.at(-1);
+  const key=day+'-'+part,e=state.data?.[key],attempts=e?.attempts,a=firstOnly?orderedSubmissions(e)[0]:attempts?.at(-1);
   if(typeof a?.answer!=='string'||a.answer.trim().length<5||a.answer.length>6000||a.feedback?.readable===false||!Array.isArray(a.feedback?.scores))continue;
   const curriculum=state.curriculumDays?.[day]==='new'?(attempts[0]?.guideVersion==='quality-v1'?'quality':'new'):'legacy',d=dailyCurriculum[curriculum][day],task=d.tasks[part];
-  out.push({key,day,part,topic:d.topic,task:task.task,planning:task.planning,answer:a.answer,revision:!firstOnly&&attempts.length>1,at:typeof a.at==='string'?a.at:''});
+  out.push({key,day,part,topic:d.topic,task:task.task,planning:task.planning,answer:a.answer,revision:!firstOnly&&orderedSubmissions(e).length>1,at:typeof a.at==='string'?a.at:'',submission:a});
  }
  return out;
 }
@@ -33,8 +34,9 @@ export function summarizeAbilities(texts,cache){
  const sorted=assessed.slice().sort((a,b)=>a.at.localeCompare(b.at)||a.day-b.day||a.part-b.part);
  const abilities=abilityIds.map(id=>{
   const all=sorted.flatMap(t=>(cache.get(t.hash).ratings||[]).filter(x=>x.id===id).map(x=>({...x,key:t.key,topic:t.topic,day:t.day+1,part:t.part+1,revision:t.revision,at:t.at})));
-  const recent=all.slice(-5),score=recent.length?Math.round(recent.reduce((n,x)=>n+x.points*25,0)/recent.length):null;
-  const history=all.map((x,i)=>{const window=all.slice(Math.max(0,i-4),i+1);return {...x,score:x.points*25,average:Math.round(window.reduce((n,r)=>n+r.points*25,0)/window.length),countsTowardCurrent:i>=all.length-5}});
+  const value=x=>Number.isInteger(x.score)?x.score:x.points*25;
+  const recent=all.slice(-5),score=recent.length?Math.round(recent.reduce((n,x)=>n+value(x),0)/recent.length):null;
+  const history=all.map((x,i)=>{const window=all.slice(Math.max(0,i-4),i+1);return {...x,score:value(x),average:Math.round(window.reduce((n,r)=>n+value(r),0)/window.length),countsTowardCurrent:i>=all.length-5}});
   return {id,label:labels[id],score,count:recent.length,total:all.length,evidence:recent.slice().reverse(),history};
  });
  const synthetic=assessed.filter(t=>Array.isArray(cache.get(t.hash).patterns)).map(t=>({id:t.key,exercise_id:t.key,seq:1,assisted:0,total:null,feedback_json:JSON.stringify({language_patterns:cache.get(t.hash).patterns}),snapshot_json:JSON.stringify({exercise:{topic:t.topic+' · Tag '+(t.day+1)+'/'+(t.part+1),target_grade:'Gymnasium Klasse 10'}})}));
@@ -45,12 +47,22 @@ export function summarizeAbilities(texts,cache){
 export async function loadAbilityProfile(db,userId){
  const row=await db.prepare('SELECT state_json FROM coach_progress WHERE user_id=?').bind(userId).first();
  const state=JSON.parse(row?.state_json||'{}');
+ const {grade}=await readProfileGrade(db,userId);
  const texts=await Promise.all(dailyTexts(state).map(async t=>({...t,hash:await fingerprint(t)})));
  const firstTexts=await Promise.all(dailyTexts(state,true).map(async t=>({...t,hash:await fingerprint(t)})));
  const rows=await db.prepare('SELECT request_id,feedback_json FROM coach_language_course_attempts WHERE user_id=? AND course_id=?').bind(userId,STORE).all();
- const cache=new Map(rows.results.map(r=>[r.request_id,JSON.parse(r.feedback_json)]));
+ const cache=new Map(grade===10?rows.results.map(r=>[r.request_id,JSON.parse(r.feedback_json)]):[]);
+ // New assessments are already authoritative; never schedule another model call for them.
+ for(const t of [...texts,...firstTexts]){
+  if(isNativeAssessment(t.submission.feedback)){
+   const old=cache.get(t.hash),projection=legacyProjection(t.submission,grade,t.planning);
+   // Retain already collected language-pattern evidence at the same grade only; absence is unknown.
+   if(t.submission.feedback.grade===grade&&Array.isArray(old?.patterns))projection.patterns=old.patterns;
+   cache.set(t.hash,projection);
+  }else if(grade!==10)cache.set(t.hash,{ratings:[],patterns:null,source:'legacy_other_grade'});
+ }
  const diagnosed=ts=>ts.filter(t=>cache.has(t.hash)).map(t=>({key:t.key,topic:t.topic,at:t.at,planning:t.planning,revision:t.revision,...cache.get(t.hash)}));
- const profile=summarizeAbilities(texts,cache);
+ const profile=summarizeAbilities(texts,cache);profile.grade=grade;profile.compatibilityProfile=true;
  const pass=await db.prepare("SELECT MIN(created_at) AS first_pass FROM coach_language_course_attempts WHERE user_id=? AND course_id='adaptive-attempt-v1' AND json_extract(feedback_json,'$.achieved')=1").bind(userId).first();
  // Backfill only potentially relevant first drafts submitted after the first successful personal exercise.
  profile.pendingTransfer=pass?.first_pass?firstTexts.filter(t=>!t.planning&&t.at>pass.first_pass&&!cache.has(t.hash)&&!texts.some(x=>x.hash===t.hash)).map(t=>({key:t.key,topic:t.topic,firstOnly:true})):[];
@@ -65,6 +77,8 @@ export async function abilityRoute(path,p,user,env,reply,chooseModel,params,mode
   const texts=await Promise.all(dailyTexts(JSON.parse(row?.state_json||'{}'),p.firstOnly===true).map(async t=>({...t,hash:await fingerprint(t)})));
   if(path!=='/pilot/student-assess')return reply({error:'Unbekannte Aktion.'},404);
   const t=texts.find(x=>x.key===p.key);if(!t)return reply({skipped:true});
+  if(isNativeAssessment(t.submission.feedback))return reply({saved:true,cached:true,source:'existing_bayern_assessment'});
+  const {grade}=await readProfileGrade(db,user.id);if(grade!==10)return reply({skipped:true,reason:'legacy_grade_mismatch'});
   const old=await db.prepare('SELECT id FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(user.id,STORE,t.hash).first();if(old)return reply({saved:true,cached:true});
   const route=chooseModel('/coach',{topic:t.topic,task:t.task,models:p.models,extended:true},env);
   const system=languageDiagnosticPrompt+' Zusätzlich ratings für alle acht IDs zurückgeben: argument = gedankliche Tragfähigkeit und Begründung; evidence = Beispiel/Beleg und Aussagekraft; starts = funktionale Satzvariation; words = präzise Wortwahl und sachlicher Ausdruck; transitions = logischer Textfluss; structure = Einleitung, Gliederung oder Schluss nur wenn gefordert; judgment = Abwägung, Gewichtung oder differenziertes Urteil nur wenn gefordert; accuracy = Rechtschreibung, Grammatik, Zeichensetzung. Für nicht durch den konkreten Auftrag prüfbare Fähigkeiten points=null, NICHT 0. Bei Stoffsammlung keine Stil- oder Satzanfangsbewertung, keine sprachlichen Befunde. 0 = gefordert, aber nicht erfüllt; 1 = rudimentär; 2 = verständliche Basis; 3 = sicher auf Gymnasialniveau Klasse 10; 4 = außergewöhnlich überzeugend, nicht bloß formal vollständig. Quote wortgetreu oder null bei Auslassung. Reason kurz und konkret. Keine neue Aufgabenbewertung, keine Sterne, keine Schulnote. Beurteile ausschließlich den aktuellen Text; nicht aufgrund der Länge automatisch gute Punkte vergeben. Fehlende Belege oder unpassende Übergänge nur bewerten, wenn relevant. Bei sehr kurzem Text sprachliche Teilkompetenzen ohne ausreichenden Beleg null. Ein notwendiger Fachbegriff darf wiederholt werden. Trenne sprachliche von inhaltlichen Mängeln.';
