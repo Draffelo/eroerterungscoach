@@ -7,7 +7,7 @@ export const HISTORICAL_STORE='bayern-historical-v1';
 const policy='historical-first-v1';
 const model='gpt-6.2-sol';
 const text=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
-const keyValid=k=>/^(?:[0-9]|1[0-3])-[0-2]$/.test(k);
+const keyValid=k=>typeof k==='string'&&/^(?:[0-9]|1[0-3])-[0-2]$/.test(k);
 const date=a=>typeof a?.at==='string'&&Number.isFinite(Date.parse(a.at))?new Date(a.at).toISOString():null;
 export function orderedSubmissions(entry){
  return [...(Array.isArray(entry?.archivedAttempts)?entry.archivedAttempts:[]),...(Array.isArray(entry?.attempts)?entry.attempts:[])].filter(a=>a&&typeof a.answer==='string').map((a,i)=>({a,i,at:date(a)})).sort((a,b)=>(a.at||'').localeCompare(b.at||'')||a.i-b.i).map(x=>x.a);
@@ -22,14 +22,16 @@ function variant(state,key,a){
  // Legacy accounts without a curriculum marker were assigned legacy before the new course.
  return g==='quality-v1'?'quality':g==='original'?'new':'legacy';
 }
+// Match the actual lesson questions shown by the versioned frontend, not its short day titles.
+const lessonTopics={legacy:["Sollten Smartphones an Schulen verboten werden?","Soll der öffentliche Nahverkehr kostenlos sein?","Sollten Schuluniformen eingeführt werden?","Soll die Schule erst um neun beginnen?","Sollten soziale Medien erst ab 16 erlaubt sein?","Sollten Hausaufgaben abgeschafft werden?","Soll KI bei Hausaufgaben erlaubt sein?","Soll Fast Food an Schulen verboten werden?","Soll jedes Kind Mitglied in einem Sportverein sein?","Soll eine Fahrradhelmpflicht eingeführt werden?","Schuluniformen, Retourengebühren, Schulbeginn und soziale Medien","Smartphones in Schulpausen","Gebühren für Online-Retouren","Soll der Nahverkehr für Schüler kostenlos sein?"],new:["Sollten Smartphones an Schulen verboten werden?","Soll der öffentliche Nahverkehr kostenlos sein?","Sollten Schuluniformen eingeführt werden?","Soll die Schule erst um neun beginnen?","Sollten soziale Medien erst ab 16 erlaubt sein?","Sollten Hausaufgaben abgeschafft werden?","Soll KI bei Hausaufgaben erlaubt sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Soll der Nahverkehr für Schüler kostenlos sein?"],quality:["Sollten Smartphones an Schulen verboten werden?","Soll der öffentliche Nahverkehr kostenlos sein?","Sollten Schuluniformen eingeführt werden?","Soll die Schule erst um neun beginnen?","Sollten soziale Medien erst ab 16 erlaubt sein?","Sollten Hausaufgaben abgeschafft werden?","Soll KI bei Hausaufgaben erlaubt sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Sollten Online-Retouren grundsätzlich gebührenpflichtig sein?","Soll der Nahverkehr für Schüler kostenlos sein?"]};
 function taskFor(state,key,a){
  const v=variant(state,key,a);if(!v)return null;
  const [d,p]=key.split('-').map(Number),day=dailyCurriculum[v][d],t=day.tasks[p];
  const guideVersion=({legacy:'legacy',new:'original',quality:'quality-v1'})[v];
- return resolveDailyTask({key,guideVersion,topic:day.topic,task:t.task});
+ return resolveDailyTask({key,guideVersion,topic:lessonTopics[v][d],task:t.task});
 }
 function sameTopic(a,b){
- return a.topic===b.topic||(/^(?:new|quality)-(?:7|8|9|10|11|12)-/.test(a.id)&&/^(?:new|quality)-(?:7|8|9|10|11|12)-/.test(b.id));
+ return a.topic===b.topic;
 }
 function priorFor(state,key,task,at){
  const [day,part]=key.split('-').map(Number),refs=[];
@@ -60,7 +62,7 @@ export async function historicalCandidates(state,grade){
   }
   const task=taskFor(state,key,a);if(!task){excluded.push({key,reason:'Damals gestellte Aufgabe nicht eindeutig zuordenbar'});continue}
   const prior=priorFor(state,key,task,date(a));
-  const requestId=await digest([policy,KB_VERSION,ASSESSMENT_VERSION,grade,key,task.id,task.student_task,date(a),a.answer,prior]);
+  const requestId=await digest([policy,KB_VERSION,ASSESSMENT_VERSION,grade,key,task.id,task.topic,task.student_task,date(a),a.answer,prior]);
   candidates.push({key,requestId,task,at:date(a),answer:a.answer,prior,mode:a.imageId||['photo','ink'].includes(a.mode)?'transcript':'text'});
  }
  return {candidates:candidates.sort((a,b)=>a.at.localeCompare(b.at)||a.key.localeCompare(b.key)),excluded};
