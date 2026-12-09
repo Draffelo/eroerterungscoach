@@ -594,7 +594,7 @@ function redpen(attempt,box,loadImage=imageGet){
  el('small','Das Original bleibt gespeichert. Rote Markierungen kennzeichnen Fehler, blaue Markierungen mit * freiwillige Stilvorschläge. Bei Schreibplänen zählen Sprachfehler nicht zum Mindeststandard.',panel);
 }
 const helpByTask={};let helpKey='',helpBusy=false;
-function helpRender(){const box=$('helpChat');box.replaceChildren();const h=helpByTask[helpKey]||[];if(!h.length)el('p','Wo kommst du gerade nicht weiter?',box);for(const item of h){let m=el('div',item.text,box);m.className='helpChatMessage'+(item.role==='user'?' mine':'');}box.scrollTop=box.scrollHeight;}
+function helpRender(){const box=$('helpChat');box.replaceChildren();const h=helpByTask[helpKey]||[];if(!h.length)el('p','Wo kommst du gerade nicht weiter?',box);for(const item of h){let m=el('div',item.text,box);m.className='helpChatMessage'+(item.role==='user'?' mine':'');if(item.role==='assistant')richTask(m,item.text);}box.scrollTop=box.scrollHeight;}
 $('helpOpen').onclick=()=>{if(!account||!token){showLogin();return}helpKey=key();$('helpError').textContent='';$('helpQuestion').value='';helpRender();$('helpDialog').showModal()};
 $('helpClose').onclick=()=>$('helpDialog').close();
 $('helpPresets').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('helpQuestion').value=b.dataset.q;$('helpQuestion').focus()});
@@ -606,9 +606,9 @@ function validExpertTip(v){return v?.format==='coaching-v2'&&Array.isArray(v.lan
 function expertContent(attempt,box){
  box.replaceChildren();const v=attempt.feedback.expertTip;if(!validExpertTip(v))return;
  el('h4','So entwickelst du deinen eigenen Text weiter',box);
- if(!v.explanations.length)el('p','Es gibt keinen vorrangigen inhaltlichen oder strukturellen Verbesserungsbedarf. Nutze die Transferfrage, um dein Können zu vertiefen.',box);
- for(const x of v.explanations){const card=document.createElement('div');card.className='expertReason';box.append(card);el('strong',x.aspect,card);el('p','Deine Textstelle: '+plainCorrection(x.original),card).className='expertOriginal';el('p',plainCorrection(x.hint),card);el('small','Warum? '+plainCorrection(x.reason),card)}
- el('h4','Denke selbst weiter',box);el('p',plainCorrection(v.nextQuestion),box);if(v.languageTips.length){const review=el('div','',box);review.className='expertReason';el('strong','Schreibstrategie für die nächste Aufgabe',review);const list=el('ul','',review);for(const tip of v.languageTips)el('li',plainCorrection(tip),list);el('small','Die konkreten Fehler und Korrekturen findest du ausschließlich in der Rotstiftkorrektur.',review)}
+ if(!v.explanations.length)el('p','Dein Text ist schon gut gelungen. Mit der nächsten Frage kannst du weiter üben.',box);
+ for(const x of v.explanations){const card=document.createElement('div');card.className='expertReason';box.append(card);const simple={'Argumentationslogik':'Gründe verständlich erklären','Begründungstiefe':'Gründe genauer erklären','Gedankliche Präzision':'Gedanken genauer ausdrücken','Gewichtung':'Wichtige Gründe erkennen','Textzusammenhang':'Gedanken gut verbinden'};el('strong',!isAdmin()?(simple[x.aspect]||x.aspect):x.aspect,card);el('p','Deine Textstelle: '+plainCorrection(x.original),card).className='expertOriginal';richTask(el('p','',card),plainCorrection(x.hint));richTask(el('small','',card),'Warum? '+plainCorrection(x.reason))}
+ el('h4','Denke selbst weiter',box);richTask(el('p','',box),plainCorrection(v.nextQuestion));if(v.languageTips.length){const review=el('div','',box);review.className='expertReason';el('strong','Schreibstrategie für die nächste Aufgabe',review);const list=el('ul','',review);for(const tip of v.languageTips)el('li',plainCorrection(tip),list);el('small','Die konkreten Fehler und Korrekturen findest du ausschließlich in der Rotstiftkorrektur.',review)}
  el('small','Diese Hinweise sind freiwillig. Deine Formulierung bleibt deine eigene; Bewertung und Sterne bleiben unverändert.',box);
 }
 function getExpert(attempt,d,p){
@@ -646,14 +646,14 @@ function resultCard(parent,title,sub,icon){
  const head=document.createElement('div');head.className='resultCardHead';card.append(head);
  el('span',icon,head).className='resultIcon';const label=document.createElement('div');label.className='resultSectionTitle';head.append(label);el('h3',title,label);if(sub)el('small',sub,label);return card
 }
-function resultNote(parent,kind,title,body){const note=document.createElement('div');note.className='resultNote '+kind;parent.append(note);el('h4',title,note);el('p',body,note);return note}
+function resultNote(parent,kind,title,body){const note=document.createElement('div');note.className='resultNote '+kind;parent.append(note);el('h4',title,note);richTask(el('p','',note),body);return note}
 function visibleScores(f,d,p){return (Array.isArray(f.scores)?f.scores:[]).filter(s=>s&&(!planning[d][p]||s.category!=='Sprache')&&Number.isFinite(s.points)&&s.points>=0&&s.points<=2)}
 function showRedpen(){const d=$('redpenSection');d.open=true;requestAnimationFrame(()=>d.scrollIntoView({block:'start',behavior:'smooth'}))}
 function renderResult(attempt,history=false){
  const box=$('feedback'),red=$('redpen'),section=$('redpenSection');box.replaceChildren();section.open=false;section.hidden=!attempt;red.replaceChildren();section.ontoggle=null;$('revisionPanel').hidden=true;$('revisionEditor').hidden=true;if(!attempt)return;
  let loaded=false;
  const loadSheet=()=>{if(!loaded){loaded=true;redpen(attempt,red);if(!history)setupRevisionPanel(attempt)}};section.ontoggle=()=>{if(section.open){loadSheet();requestAnimationFrame(()=>red.querySelectorAll('.paper').forEach(p=>p.dispatchEvent(new Event('coachlayout'))))}};
- const f=attempt.feedback||{},bayern=hasBayernScore(f),scores=bayern?f.competencyRatings.map(x=>({category:x.label,points:x.points,max:100,reason:x.reason,level:x.level,status:x.status,quote:x.quote,next_action:x.next_action,weight:x.weight})):visibleScores(f,day,part),sum=bayern?(f.qualityScore??0):scores.reduce((n,x)=>n+x.points,0),max=bayern?(Number.isInteger(f.qualityScore)?100:0):scores.length*2;
+ const f=attempt.feedback||{},bayern=hasBayernScore(f),scores=bayern?f.competencyRatings.map(x=>({category:x.label,competencyId:x.competency_id,points:x.points,max:100,reason:x.reason,level:x.level,status:x.status,quote:x.quote,next_action:x.next_action,weight:x.weight})):visibleScores(f,day,part),sum=bayern?(f.qualityScore??0):scores.reduce((n,x)=>n+x.points,0),max=bayern?(Number.isInteger(f.qualityScore)?100:0):scores.length*2;
  const success=f.passed===true,percent=max?Math.round(sum/max*100):null,star=history?Number(success&&max>0&&sum*10>=max*9):earned(day,part);
  const hero=document.createElement('div');hero.className='resultHero '+(success?'resultSuccess':'resultRetry');box.append(hero);
  const kicker=el('small',(history?'Frühere Einsendung':'Dein Ergebnis')+' · Versuch '+(entry().attempts.indexOf(attempt)+1),hero);kicker.className='resultKicker';
@@ -668,7 +668,7 @@ function renderResult(attempt,history=false){
  if(!history){const daily=document.createElement('div');metrics.append(daily);const n=tasks[day].reduce((a,_,p)=>a+earned(day,p),0);el('small','Tagessterne',daily);const st=el('strong','★'.repeat(n)+'☆'.repeat(3-n),daily);st.className='resultDayStars';st.setAttribute('aria-label',n+' von 3 Tagessternen')}
  if(success&&!star&&!history)el('small','Bestanden! Einen Stern erhältst du ab 90 % der erreichbaren Punkte.',hero).className='resultStarHint';
  const shortcuts=document.createElement('div');shortcuts.className='resultShortcuts';hero.append(shortcuts);const jump=el('button','✎ Rotstiftkorrektur ansehen',shortcuts);jump.type='button';jump.onclick=showRedpen;if(!history){const revise=el('button','✎ Text überarbeiten',shortcuts);revise.type='button';revise.className='reviseShortcut';revise.onclick=()=>{showRedpen();openRevisionEditor()}}
- if(bayern)el('small','Gymnasium Bayern · Klasse '+f.grade+' · formative Bewertung, keine Schulnote',hero);if(isAdmin()&&f.model)el('small','Modell: '+f.model,hero).className='resultModel';
+ if(bayern)el('small','Gymnasium Bayern · Klasse '+f.grade+' · Lernrückmeldung, keine Schulnote',hero);if(isAdmin()&&f.model)el('small','Modell: '+f.model,hero).className='resultModel';
  if(!history&&typeof entry().revisionDraft==='string'&&attempt.answer!==entry().revisionDraft.trim())el('small','Die Rückmeldung bezieht sich auf den vorherigen Textstand.',hero);
  const response=resultCard(box,'Deine Rückmeldung','Was bereits gut funktioniert und wie du besser wirst','↗');
  resultNote(response,'positiveNote','Das gelingt dir',f.strength||'Keine weitere Rückmeldung vorhanden.');
@@ -681,7 +681,7 @@ function renderResult(attempt,history=false){
  const score=resultCard(box,'Deine Bewertung','Die Punkte für die einzelnen Kompetenzen','▥');
  const rows=document.createElement('div');rows.className='resultScores';score.append(rows);
  if(!scores.length)el('p','Keine Einzelpunkte für diese Einsendung verfügbar.',rows);
- for(const x of scores){const row=document.createElement('details');row.className='resultScoreRow';rows.append(row);const summary=el('summary','',row);el('span',x.category,summary).className='resultScoreName';const progress=document.createElement('span');progress.className='resultScoreTrack';progress.setAttribute('aria-hidden','true');summary.append(progress);const fill=el('span','',progress);const m=x.max||2;fill.style.width=(x.points===null?0:x.points/m*100)+'%';fill.className=x.points===m?'full':x.points>0?'partial':'empty';el('strong',x.points===null?'—':x.points+'/'+m,summary);el('span','',summary).className='resultChevron';if(bayern)el('small',({beobachtet:'Beobachtet',nicht_gezeigt:'Nicht gezeigt',nicht_gefordert:'Nicht gefordert',nicht_beurteilbar:'Nicht beurteilbar'})[x.status]+(x.level?' · Stufe '+x.level+'/5':'')+(Number.isInteger(x.weight)?' · Gewicht '+x.weight+' %':''),row);if(x.quote)el('blockquote',x.quote,row).className='pilotQuote';el('p',x.reason||'Keine zusätzliche Erklärung.',row);if(x.next_action)el('p','Nächster Schritt: '+x.next_action,row)}
+ for(const x of scores){const row=document.createElement('details');row.className='resultScoreRow';rows.append(row);const summary=el('summary','',row);el('span',(!isAdmin()&&window.coachCompetencyUI?.label(x.competencyId))||x.category,summary).className='resultScoreName';const progress=document.createElement('span');progress.className='resultScoreTrack';progress.setAttribute('aria-hidden','true');summary.append(progress);const fill=el('span','',progress);const m=x.max||2;fill.style.width=(x.points===null?0:x.points/m*100)+'%';fill.className=x.points===m?'full':x.points>0?'partial':'empty';el('strong',x.points===null?'—':x.points+'/'+m,summary);el('span','',summary).className='resultChevron';if(bayern)el('small',({beobachtet:'Beobachtet',nicht_gezeigt:'Nicht gezeigt',nicht_gefordert:'Nicht gefordert',nicht_beurteilbar:'Nicht beurteilbar'})[x.status]+(x.level?' · Stufe '+x.level+'/5':'')+(Number.isInteger(x.weight)?' · Gewicht '+x.weight+' %':''),row);if(bayern&&window.coachCompetencyUI?.skills[x.competencyId]){const k=window.coachCompetencyUI.skills[x.competencyId],h=el('div','',row);h.className='cpTitle';el('strong','Was bedeutet das?',h);window.coachCompetencyUI.info(h,k[0],k[1],k[2])}if(x.quote)el('blockquote',x.quote,row).className='pilotQuote';richTask(el('p','',row),x.reason||'Keine zusätzliche Erklärung.');if(x.next_action)richTask(el('p','',row),'Nächster Schritt: '+x.next_action)}
  const total=document.createElement('div');total.className='resultTotal';score.append(total);el('strong','Gesamt',total);el('strong',max?sum+' / '+max+' Punkte':'–',total);
  if(scores.length)el('small','Tippe auf ein Kriterium, um die Begründung zu lesen.',score).className='resultScoreHint';
  return loadSheet;
@@ -693,7 +693,7 @@ const glossary=[["Tragweite","Tragweite","Wie groß und wichtig ist die Wirkung 
 function showTerm(item){$('termTitle').textContent=item[1];$('termDefinition').textContent=item[2];$('termExample').replaceChildren();el('strong','Beispiel', $('termExample'));el('p',item[3],$('termExample'));$('termDialog').showModal()}
 $('termClose').onclick=()=>$('termDialog').close();
 function richTask(target,value){
- target.replaceChildren();let pos=0;const lc=value.toLocaleLowerCase('de');
+ value=String(value??'');target.replaceChildren();let pos=0;const lc=value.toLocaleLowerCase('de');
  while(pos<value.length){let hit=null,at=value.length;for(const item of glossary){const needle=item[0].toLocaleLowerCase('de');let i=lc.indexOf(needle,pos);while(i>=0&&i>0&&/[\p{L}]/u.test(value[i-1]))i=lc.indexOf(needle,i+1);if(i>=0&&(i<at||(i===at&&item[0].length>(hit?.[0].length||0)))){at=i;hit=item}}
  if(!hit){target.append(document.createTextNode(value.slice(pos)));break}
  if(at>pos)target.append(document.createTextNode(value.slice(pos,at)));
