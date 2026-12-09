@@ -1,3 +1,4 @@
+import {errorKind,styleKind} from './correction-normalization.js';
 // v1.8.2: daily tasks use the same validated Bayern assessment as the workshop.
 import {dailyCurriculum} from './daily-curriculum.js';
 import {loadKnowledge,buildDidacticContext} from './didactics.js';
@@ -71,13 +72,13 @@ export function formatDaily(g,context,answer,route){
  const groups=new Map();
  for(const x of competencyRatings){if(x.points===null)continue;const category=legacyCategories[x.competency_id];if(!category||(context.task.planning&&category==='Sprache'))continue;const a=groups.get(category)||[];a.push(x);groups.set(category,a)}
  const scores=[...groups].map(([category,a])=>{const mean=a.reduce((n,x)=>n+x.points,0)/a.length;return {category,points:mean>=90?2:mean>=25?1:0,reason:a.map(x=>x.reason).join(' ')}});
- const edits=f.language_errors.map(x=>({original:x.quote,replacement:x.correction,context:x.quote,kind:x.category==='spelling'?'R':x.category==='punctuation'?'K':'A',reason:x.category==='grammar'?'Grammatikfehler: '+x.explanation:x.explanation}));
- const styleFeedback=f.style_suggestions.map(x=>({kind:'Wortwahl',original:x.quote,alternative:x.alternative,reason:x.reason}));
- for(const x of f.style_suggestions)edits.push({original:x.quote,replacement:x.alternative,context:x.quote,kind:'A',reason:x.reason});
+ const edits=f.language_errors.map(x=>({original:x.quote,replacement:x.correction,context:x.quote,kind:errorKind(x.category),optional:false,reason:x.category==='grammar'?'Grammatikfehler: '+x.explanation:x.explanation}));
+ const styleFeedback=f.style_suggestions.map(x=>({kind:x.category==='repetition'?'Wiederholung':'Wortwahl',correctionKind:styleKind(x.category),optional:true,original:x.quote,alternative:x.alternative,reason:x.reason}));
+ for(const x of f.style_suggestions)edits.push({original:x.quote,replacement:x.alternative,context:x.quote,kind:styleKind(x.category),optional:true,reason:x.reason});
  const source=g.transcript??answer;
- // Only unambiguous orthography/punctuation changes are applied to the corrected string.
+ // Only unambiguous objective spelling, punctuation and grammar changes are applied to the corrected string.
  let corrected=source;const positions=[];
- for(const x of edits.filter(x=>['R','K'].includes(x.kind))){const i=source.indexOf(x.original);if(i>=0&&source.indexOf(x.original,i+1)<0)positions.push({i,...x})}
+ for(const x of edits.filter(x=>!x.optional&&['R','Z','G'].includes(x.kind))){const i=source.indexOf(x.original);if(i>=0&&source.indexOf(x.original,i+1)<0)positions.push({i,...x})}
  let boundary=source.length;for(const x of positions.sort((a,b)=>b.i-a.i)){if(x.i+x.original.length>boundary)continue;corrected=corrected.slice(0,x.i)+x.replacement+corrected.slice(x.i+x.original.length);boundary=x.i}
  return {assessmentVersion:ASSESSMENT_VERSION,knowledgeVersion:context.kb_version,grade:context.grade,qualityScore:f.total,competencyRatings,passed:c.fulfilled,standard:c.standard,strength:c.strength,improve:c.improve,question:c.fulfilled?'':c.question,language:{corrected,notes:f.language_errors.map(x=>x.quote+' → '+x.correction+': '+x.explanation),edits},scores,styleFeedback,model:g.model,modelCategory:route.category,usage:g.usage,...(g.transcript!==undefined?{transcript:g.transcript,readable:true,imageMarks:g.imageMarks.filter(m=>edits.some(x=>x.original===m.original&&x.replacement===m.replacement&&x.kind===m.kind))}:{})};
 }
