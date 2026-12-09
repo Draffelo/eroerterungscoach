@@ -49,7 +49,9 @@ body:has(#workDialog[open]),body:has(#inkDialog[open]){overflow:hidden}
 <meta name="theme-color" content="#292451">
 <style>.studentProfilePanel{padding:20px!important;background:linear-gradient(145deg,#fff,#f8f5ff)!important;border:1px solid #e6dff5!important;border-radius:20px!important}.studentProfilePanel .profileField{display:grid;gap:7px;margin:14px 0;font-weight:650;color:#392c62}.studentProfilePanel select{display:block;width:100%;min-height:44px;padding:10px 14px;border:1px solid #d4caeb;border-radius:12px;background:#fff;color:#30244e;font:inherit;box-shadow:0 2px 6px #40276a08}.studentProfilePanel select:focus-visible{outline:2px solid #7755bd;outline-offset:2px}.studentProfilePanel .primary{margin-top:8px}.studentGradeBadge:not([hidden]){display:inline-flex;align-items:center;padding:7px 12px;border-radius:20px;background:#eee7fc;color:#49357d;font-weight:650;font-size:13px;border:1px solid #ddd2f4}.studentGradeBadge[hidden]{display:none!important}
 .workScoreBadge{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:5px 12px;border-radius:20px;background:#fff8df;border:1px solid #e8cf85;color:#614819;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}.workScoreBadge[hidden]{display:none}.workScoreBadge.noStar{background:#fff;border-color:#d6d2e7;color:#50446e}.taskScoreMini{font-size:12px!important;font-weight:750;color:#74501e;white-space:nowrap}.resultScoreRow>summary{grid-template-columns:minmax(0,1fr) minmax(36px,80px) minmax(58px,max-content) 12px!important}.resultScoreRow>summary strong{white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}.revisionPanel{padding:0 20px 20px}.revisionPanel label{display:block;font-weight:750;margin:10px 0}.revisionPanel textarea{width:100%;min-height:180px;resize:vertical;box-sizing:border-box;font-family:Georgia,serif;font-size:17px;line-height:1.9;background:#fffdf3;border:1px solid #d5c6ae;border-radius:9px;padding:14px;color:#26213d}.revisionOutcome{padding:12px;border-radius:9px;background:#e8f4eb;color:#254f33;font-weight:600}.revisionOutcome.rejected{background:#fff4db;color:#76501a}.revisionPanel .actions{flex-wrap:wrap}.revisionPanel[hidden],.revisionPanel [hidden]{display:none!important}.rededit[data-revision]{cursor:pointer}.rededit[data-revision]:hover{background:#fff0d6}
-</style></head><body><header class="masthead"><div class="brand"><h1>ErörterungsCoach</h1><div>14 Tage · 20 Minuten Schreibtraining · Version 1.8.2.4</div></div><div class="actions"><span id="accountLabel" class="accountLabel"></span><span id="studentGradeBadge" class="studentGradeBadge" hidden></span><button id="adminOpen" hidden>Nutzerverwaltung</button><button id="learningOpen" hidden>Fähigkeitsstand</button><button id="campOpen" hidden>Trainingslager</button><button id="shopOpen" hidden>◉ Münzshop</button><button id="adaptiveOpen" hidden>Individuelle Tagesaufgabe · Test</button><button id="pilotOpen" hidden>Argument-Werkstatt · Test</button><button id="loginOpen" hidden>Anmelden</button><button id="overview">Lernstand</button><button id="logout" hidden>Abmelden</button><button id="settings">⚙ Einstellungen</button></div></header><main><aside class="trainingRail"><h2>Training</h2><button id="mobileDayToggle" type="button" aria-expanded="false" aria-controls="nav">Trainingstag auswählen</button><progress id="bar" max="14" value="0"></progress><p id="count"></p><div id="rewardStats" class="rewardstats"></div><nav id="nav" aria-label="Trainingstage"></nav></aside><section class="trainingDesk"><section id="personalDaily" class="personalDaily" aria-labelledby="personalDailyTitle" hidden></section><div class="flightBanner">
+
+.rededit.optionalCorrection .redabove,.marginlabel.optionalCorrection,.rednotes .optionalCorrection,.redStyleUnplaced .optionalCorrection{color:#315d8a}.rededit.optionalCorrection .redoriginal{text-decoration:underline dashed #315d8a;text-underline-offset:3px}.rededit.optionalCorrection .redoriginal.keep{text-decoration:none}.pilotOptional{color:#315d8a;border-left:3px solid #8daac8;padding-left:9px}
+</style></head><body><header class="masthead"><div class="brand"><h1>ErörterungsCoach</h1><div>14 Tage · 20 Minuten Schreibtraining · Version 1.8.2.5</div></div><div class="actions"><span id="accountLabel" class="accountLabel"></span><span id="studentGradeBadge" class="studentGradeBadge" hidden></span><button id="adminOpen" hidden>Nutzerverwaltung</button><button id="learningOpen" hidden>Fähigkeitsstand</button><button id="campOpen" hidden>Trainingslager</button><button id="shopOpen" hidden>◉ Münzshop</button><button id="adaptiveOpen" hidden>Individuelle Tagesaufgabe · Test</button><button id="pilotOpen" hidden>Argument-Werkstatt · Test</button><button id="loginOpen" hidden>Anmelden</button><button id="overview">Lernstand</button><button id="logout" hidden>Abmelden</button><button id="settings">⚙ Einstellungen</button></div></header><main><aside class="trainingRail"><h2>Training</h2><button id="mobileDayToggle" type="button" aria-expanded="false" aria-controls="nav">Trainingstag auswählen</button><progress id="bar" max="14" value="0"></progress><p id="count"></p><div id="rewardStats" class="rewardstats"></div><nav id="nav" aria-label="Trainingstage"></nav></aside><section class="trainingDesk"><section id="personalDaily" class="personalDaily" aria-labelledby="personalDailyTitle" hidden></section><div class="flightBanner">
   <div class="flightArt" aria-hidden="true"></div>
   <div class="flightCopy"><small id="day"></small><h2 id="title"></h2><h3 id="topic"></h3></div>
 </div>
@@ -447,12 +449,12 @@ async function imageRedpen(attempt,box,loadImage=imageGet){box.replaceChildren()
  try{const im=await imageElement(src);if(!panel.isConnected)return;const w=im.naturalWidth,h=im.naturalHeight,margin=attempt.mode==='ink'?w*.15:Math.max(w*.18,100),edge=attempt.mode==='ink'?w-margin:w,total=edge+margin,font=w*.024;status.textContent='Rote Markierungen sind automatisch platziert und können von der genauen Wortposition abweichen.';
  const svg=svgEl('svg',{viewBox:'0 0 '+total+' '+h,role:'img','aria-label':'Handschrift mit Rotstiftkorrektur'},panel);
  svgEl('image',{href:src,x:0,y:0,width:w,height:h},svg);if(attempt.mode!=='ink')svgEl('rect',{x:edge,y:0,width:margin,height:h,fill:'#fff5f4'},svg);svgEl('line',{x1:edge,y1:0,x2:edge,y2:h,stroke:'#d9959d','stroke-width':Math.max(1,w*.001)},svg);
- const rows=[];for(const m of attempt.feedback.imageMarks||[]){if(!['R','K','A'].includes(m.kind)||isSpacingOnly(m.original,m.replacement)||![m.x,m.y,m.w,m.h].every(Number.isFinite))continue;const x=m.x*w/1000,y=m.y*h/1000,mw=m.w*w/1000,mh=m.h*h/1000;const addition=m.kind==='K'&&m.replacement.startsWith(m.original)&&m.replacement!==m.original&&/^[\p{P}]+$/u.test(m.replacement.slice(m.original.length));
- if(!addition)svgEl('line',{x1:x,y1:y+mh*.58,x2:x+mw,y2:y+mh*.58,stroke:'#bd1e30','stroke-width':Math.max(1.6,w*.0015)},svg);
- const str=addition?m.replacement.slice(m.original.length):m.replacement||'streichen';const fs=Math.min(font,Math.max(font*.62,(w-x-4)/Math.max(1,str.length*.58)));const t=svgEl('text',{x:addition?Math.min(w-8,x+mw):x,y:Math.max(fs,y-3),fill:'#bd1e30','font-size':fs,'font-style':'italic','font-family':'Arial, sans-serif'},svg);t.textContent=str;rows.push({x,y:y+mh*.65,kind:m.kind});
+ const rows=[],candidates=redpenCandidates(attempt);for(const raw of attempt.feedback.imageMarks||[]){const candidate=candidates.find(x=>x.original===raw.original&&x.replacement===raw.replacement);const m=normalizeCorrection(candidate?{...raw,kind:candidate.kind,optional:candidate.optional}:raw);if(!m||isSpacingOnly(m.original,m.replacement)||![m.x,m.y,m.w,m.h].every(Number.isFinite))continue;const color=m.optional?'#315d8a':'#bd1e30';const x=m.x*w/1000,y=m.y*h/1000,mw=m.w*w/1000,mh=m.h*h/1000;const addition=m.kind==='Z'&&m.replacement.startsWith(m.original)&&m.replacement!==m.original&&/^[\p{P}]+$/u.test(m.replacement.slice(m.original.length));
+ if(!addition)svgEl('line',{x1:x,y1:y+mh*(m.optional?.95:.58),x2:x+mw,y2:y+mh*(m.optional?.95:.58),stroke:color,'stroke-width':Math.max(1.6,w*.0015),...(m.optional?{'stroke-dasharray':'4 3'}:{})},svg);
+ const str=addition?m.replacement.slice(m.original.length):m.replacement||'streichen';const fs=Math.min(font,Math.max(font*.62,(w-x-4)/Math.max(1,str.length*.58)));const t=svgEl('text',{x:addition?Math.min(w-8,x+mw):x,y:Math.max(fs,y-3),fill:color,'font-size':fs,'font-style':'italic','font-family':'Arial, sans-serif'},svg);t.textContent=str;rows.push({x,y:y+mh*.65,kind:m.kind,optional:m.optional});
  }
- for(const g of groupMargin(rows,Math.max(8,h*.013))){let t=svgEl('text',{x:edge+margin*.08,y:Math.max(font,g.y),fill:'#bd1e30','font-size':Math.min(font,margin/Math.max(3,g.text.length*.6)),'font-weight':'600'},svg);t.textContent=g.text}
- el('p','R = Rechtschreibung · K = Zeichensetzung · A = Ausdruck',panel).className='redlegend';
+ for(const g of groupMargin(rows,Math.max(8,h*.013))){let t=svgEl('text',{x:edge+margin*.08,y:Math.max(font,g.y),fill:g.optional?'#315d8a':'#bd1e30','font-size':Math.min(font,margin/Math.max(3,g.text.length*.6)),'font-weight':'600'},svg);t.textContent=g.text}
+ el('p','R = Rechtschreibung · Z = Zeichensetzung (auch Kommas) · G = Grammatik · A = Ausdruck · W = Wiederholung · * = freiwilliger Stilvorschlag (blau)',panel).className='redlegend';
  if(!rows.length)el('p','Keine sicher lokalisierte Korrekturstelle auf dem Bild.',panel);
  }catch(e){status.textContent='Das Bild konnte nicht angezeigt werden.'}
 }
@@ -473,7 +475,7 @@ function correctionDiff(a,b){
 function locateEdits(original,edits){
  const found=[];
  for(const raw of edits){
-  if(!raw||!['R','K','A'].includes(raw.kind)||typeof raw.original!=='string'||typeof raw.replacement!=='string'||!raw.original||raw.original===raw.replacement)continue;
+  if(!raw||!correctionKinds.includes(raw.kind)||typeof raw.original!=='string'||typeof raw.replacement!=='string'||!raw.original||raw.original===raw.replacement)continue;
   const old=raw.original, fresh=plainCorrection(raw.replacement), context=raw.context;
   if(isSpacingOnly(old,fresh)||old.length>200||fresh.length>250||old.includes('\n')||fresh.includes('\n'))continue;
   let candidates=[];
@@ -483,20 +485,34 @@ function locateEdits(original,edits){
    const inner=context.indexOf(old);if(inner===context.lastIndexOf(old)&&starts.length===1)candidates=candidates.filter(i=>i===starts[0]+inner);
   }
   if(candidates.length!==1)continue;
-  const at=candidates[0];found.push({at,end:at+old.length,old,new:fresh,kind:raw.kind,reason:plainCorrection(raw.reason),raw});
+  const at=candidates[0];found.push({at,end:at+old.length,old,new:fresh,kind:raw.kind,optional:raw.optional===true,reason:plainCorrection(raw.reason),raw});
  }
  // Mandatory spelling/punctuation marks take precedence over overlapping optional style alternatives.
- found.sort((a,b)=>Number(a.kind==='A')-Number(b.kind==='A')||a.at-b.at||(a.end-a.at)-(b.end-b.at));
+ found.sort((a,b)=>Number(a.optional)-Number(b.optional)||a.at-b.at||(a.end-a.at)-(b.end-b.at));
  const clean=[];for(const e of found)if(!clean.some(x=>e.at<x.end&&x.at<e.end))clean.push(e);
  return clean.sort((a,b)=>a.at-b.at);
 }
 function isSpacingOnly(original,replacement){if(typeof original!=='string'||typeof replacement!=='string')return false;const normalize=s=>s.replace(/[ \t\u00a0\u202f]+/g,' ').replace(/^ +| +$/g,'');return normalize(original)===normalize(replacement)}
+const correctionKinds=['R','Z','G','A','W'];
+const errorKind=category=>({spelling:'R',punctuation:'Z',grammar:'G',expression:'A'})[category];
+const styleKind=category=>category==='repetition'?'W':'A';
+function normalizeCorrection(x){
+ if(!x||typeof x!=='object')return null;
+ let kind=x.kind==='K'?'Z':x.kind;
+ if(kind==='A'&&x.optional===undefined){
+  if(/^Grammatikfehler:/i.test(x.reason||''))kind='G';
+  else if(/\b(?:Wortwiederholung|Wiederholung|Wiederholungen|wiederholt sich)\b/i.test(x.reason||''))kind='W';
+ }
+ if(!correctionKinds.includes(kind))return null;
+ return {...x,kind,optional:typeof x.optional==='boolean'?x.optional:kind==='A'||kind==='W'};
+}
+
 function redpenCandidates(attempt){
- const f=attempt.feedback||{},out=Array.isArray(f.language?.edits)?f.language.edits.filter(x=>x&&!isSpacingOnly(x.original,x.replacement)):[];
+ const f=attempt.feedback||{},out=Array.isArray(f.language?.edits)?f.language.edits.map(normalizeCorrection).filter(x=>x&&!isSpacingOnly(x.original,x.replacement)):[];
  for(const x of Array.isArray(f.styleFeedback)?f.styleFeedback:[]){
   if(!x||typeof x.original!=='string'||typeof x.alternative!=='string'||!x.original||!attempt.answer.includes(x.original)||isSpacingOnly(x.original,x.alternative))continue;
   if(out.some(e=>e&&e.original===x.original&&e.replacement===x.alternative))continue;
-  out.push({original:x.original,replacement:x.alternative,context:x.original,kind:'A',reason:x.reason});
+  out.push({original:x.original,replacement:x.alternative,context:x.original,kind:x.correctionKind==='W'||x.kind==='Wiederholung'||/\b(?:Wortwiederholung|Wiederholung|Wiederholungen)\b/i.test(x.reason||'')?'W':'A',optional:true,reason:x.reason});
  }
  return out;
 }
@@ -512,33 +528,33 @@ function legacyParts(original,corrected,notes){
   if(isSpacingOnly(old,fresh)){grouped.push({same:old});continue}
   const compact=x=>x.replace(/[\p{P}\s]/gu,'');
   const relevant=(notes||[]).map(plainCorrection).find(n=>(old.trim()&&n.includes(old.trim()))||(fresh.trim()&&n.includes(fresh.trim())));
-  const kind=compact(old)===compact(fresh)?'K':relevant&&/Anglizismus|Ausdruck|Umgangssprache|Übersetzung|Stil/i.test(relevant)?'A':relevant&&/Rechtschreib|Großschreib|Kleinschreib|Schreibweise|Zusammensetzung|Buchstaben|Schreibung/i.test(relevant)?'R':relevant&&/Komma|Zeichensetzung|Satzzeichen/i.test(relevant)?'K':'';
-  grouped.push({old,new:fresh,kind,reason:relevant?plainCorrection(relevant):''});
+  const punctuation=x=>(x.match(/\p{P}/gu)||[]).join('');const kind=compact(old)===compact(fresh)&&punctuation(old)!==punctuation(fresh)?'Z':relevant&&/Grammatik|Dativ|Akkusativ|Kasus|Kongruenz/i.test(relevant)?'G':relevant&&/Wortwiederholung|Wiederholung/i.test(relevant)?'W':relevant&&/Anglizismus|Ausdruck|Umgangssprache|Übersetzung|Stil/i.test(relevant)?'A':relevant&&/Rechtschreib|Großschreib|Kleinschreib|Schreibweise|Zusammensetzung|Buchstaben|Schreibung/i.test(relevant)?'R':relevant&&/Komma|Zeichensetzung|Satzzeichen/i.test(relevant)&&punctuation(old)!==punctuation(fresh)?'Z':'';
+  grouped.push({old,new:fresh,kind,optional:kind==='A'||kind==='W',reason:relevant?plainCorrection(relevant):''});
  }
  return grouped;
 }
 function drawMark(p,paper){
  const span=document.createElement('span');span.className='rededit';paper.append(span);
- let addition=p.kind==='K'&&p.old&&p.new.startsWith(p.old)&&/^[\p{P}]+$/u.test(p.new.slice(p.old.length));
+ let addition=p.kind==='Z'&&p.old&&p.new.startsWith(p.old)&&/^[\p{P}]+$/u.test(p.new.slice(p.old.length));
  const top=el('span',addition?p.new.slice(p.old.length):p.new||'streichen',span);top.className='redabove';
- if(p.kind)span.dataset.kind=p.kind;if(addition)span.classList.add('punctuation');
+ if(p.kind)span.dataset.kind=p.kind;if(p.optional){span.classList.add('optionalCorrection');span.dataset.optional='true'}if(addition)span.classList.add('punctuation');
  if(p.reason)span.title=p.reason;
  const bottom=el('span',p.old||'\u00a0',span);bottom.className='redoriginal'+(addition?' keep':!p.old?' insertion':'');
 }
 function groupMargin(rows,tolerance=5){
  const groups=[];for(const row of rows.slice().sort((a,b)=>a.y-b.y||a.x-b.x)){let g=groups.find(g=>Math.abs(g.y-row.y)<=tolerance);if(!g){g={y:row.y,items:[]};groups.push(g)}g.items.push(row)}
- return groups.map(g=>({y:g.y,text:g.items.sort((a,b)=>a.x-b.x).map(x=>x.kind).join(', ')}));
+ return groups.map(g=>({y:g.y,text:g.items.sort((a,b)=>a.x-b.x).map(x=>x.kind+(x.optional?'*':'')).join(', '),optional:g.items.every(x=>x.optional)}));
 }
 const marginObservers=new Map();
 function attachMargin(paper,text,margin){
- const layout=()=>{if(!paper.isConnected||!paper.getClientRects().length)return;const base=paper.getBoundingClientRect();const scale=base.width/(paper.offsetWidth||base.width)||1;const rows=Array.from(text.querySelectorAll('.rededit[data-kind]')).map(e=>{const b=e.querySelector('.redoriginal').getBoundingClientRect();return {y:(b.top+b.height/2-base.top)/scale,x:b.left,kind:e.dataset.kind}});margin.replaceChildren();for(const g of groupMargin(rows)){const label=el('span',g.text,margin);label.className='marginlabel';label.style.top=g.y+'px';label.style.transform='translateY(-50%)'}};
+ const layout=()=>{if(!paper.isConnected||!paper.getClientRects().length)return;const base=paper.getBoundingClientRect();const scale=base.width/(paper.offsetWidth||base.width)||1;const rows=Array.from(text.querySelectorAll('.rededit[data-kind]')).map(e=>{const b=e.querySelector('.redoriginal').getBoundingClientRect();return {y:(b.top+b.height/2-base.top)/scale,x:b.left,kind:e.dataset.kind,optional:e.dataset.optional==='true'}});margin.replaceChildren();for(const g of groupMargin(rows)){const label=el('span',g.text,margin);label.className='marginlabel'+(g.optional?' optionalCorrection':'');label.style.top=g.y+'px';label.style.transform='translateY(-50%)'}};
  for(const [p,o] of marginObservers)if(!p.isConnected){o.disconnect();marginObservers.delete(p)}
  if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(layout);observer.observe(text);marginObservers.set(paper,observer)}
  paper.addEventListener('coachlayout',layout);requestAnimationFrame(layout);
  if(document.fonts?.ready)document.fonts.ready.then(layout);
 }
 function redpen(attempt,box,loadImage=imageGet){
- if(attempt?.imageId){imageRedpen(attempt,box,loadImage);const transcript=document.createElement('details');box.append(transcript);el('summary','Erkannte Handschrift und Textkorrektur (einschließlich Ausdruck)',transcript);if(redpenCandidates(attempt).some(x=>x?.kind==='A'))transcript.open=true;let inner=document.createElement('div');transcript.append(inner);redpen({...attempt,imageId:null},inner);return}
+ if(attempt?.imageId){imageRedpen(attempt,box,loadImage);const transcript=document.createElement('details');box.append(transcript);el('summary','Erkannte Handschrift und Textkorrektur (einschließlich Ausdruck)',transcript);if(redpenCandidates(attempt).some(x=>x?.optional===true))transcript.open=true;let inner=document.createElement('div');transcript.append(inner);redpen({...attempt,imageId:null},inner);return}
  box.replaceChildren();if(!attempt?.feedback?.language)return;
  const lang=attempt.feedback.language,corrected=plainCorrection(lang.corrected),original=attempt.answer;
  const panel=document.createElement('div');panel.className='panel';box.append(panel);
@@ -551,21 +567,21 @@ function redpen(attempt,box,loadImage=imageGet){
   edits=locateEdits(original,candidates);let pos=0;
   for(const p of edits){paper.append(document.createTextNode(original.slice(pos,p.at)));drawMark(p,paper);pos=p.end}
   paper.append(document.createTextNode(original.slice(pos)));count=edits.length;
-  const used=new Set(edits.map(e=>e.raw));unplaced=candidates.filter(x=>x&&x.kind==='A'&&!used.has(x)&&typeof x.original==='string'&&original.includes(x.original)&&typeof x.replacement==='string'&&x.original!==x.replacement&&!edits.some(e=>e.kind==='A'&&e.old===x.original&&e.new===plainCorrection(x.replacement)));if(candidates.some(x=>x&&x.kind!=='A'&&!used.has(x)))el('small','Nicht eindeutig zuordenbare oder überlappende Pflichtkorrekturen können nicht im Text markiert werden.',panel);
+  const used=new Set(edits.map(e=>e.raw));unplaced=candidates.filter(x=>x&&!used.has(x)&&typeof x.original==='string'&&original.includes(x.original)&&typeof x.replacement==='string'&&!isSpacingOnly(x.original,x.replacement)&&!edits.some(e=>e.kind===x.kind&&e.old===x.original&&e.new===plainCorrection(x.replacement)));
  }else if(typeof lang.corrected==='string'&&(corrected.trim()||!original.trim())){
   const parts=legacyParts(original,corrected,lang.notes);
   for(const p of parts){if('same' in p){paper.append(document.createTextNode(p.same));continue}drawMark(p,paper);count++}
-  edits=parts.filter(p=>!('same' in p));unplaced=candidates.filter(x=>x&&x.kind==='A'&&typeof x.original==='string'&&original.includes(x.original)&&typeof x.replacement==='string');el('small','Frühere Einsendung: Fehlerkürzel sind nur teilweise zuverlässig zuordenbar.',panel);
+  edits=parts.filter(p=>!('same' in p));unplaced=candidates.filter(x=>x&&x.optional&&typeof x.original==='string'&&original.includes(x.original)&&typeof x.replacement==='string');el('small','Frühere Einsendung: Fehlerkürzel sind nur teilweise zuverlässig zuordenbar.',panel);
  }else{paper.textContent=original;el('p','Keine verlässliche Textkorrektur verfügbar.',panel);return}
  attachMargin(sheet,paper,margin);
- const legend=el('p','R = Rechtschreibung · K = Zeichensetzung · A = Ausdruck, Wiederholungen und Satzbau (Verbesserungsvorschlag)',panel);legend.className='redlegend';
+ const legend=el('p','R = Rechtschreibung · Z = Zeichensetzung (auch Kommas) · G = Grammatik · A = Ausdruck · W = Wiederholung · * = freiwilliger Stilvorschlag (blau)',panel);legend.className='redlegend';
  if(!count)el('p','Keine eindeutig zuordenbaren Korrekturstellen erkannt.',panel);
  else{
   const reasons=edits.filter(p=>p.reason);
-  if(reasons.length){let d=document.createElement('details');panel.append(d);el('summary','Korrekturen erklären',d);let notes=document.createElement('ul');notes.className='rednotes';d.append(notes);for(const p of reasons)el('li',(p.kind?p.kind+': ':'')+p.reason,notes)}
+  if(reasons.length){let d=document.createElement('details');panel.append(d);el('summary','Korrekturen erklären',d);let notes=document.createElement('ul');notes.className='rednotes';d.append(notes);for(const p of reasons)el('li',(p.kind?p.kind+(p.optional?'*':'')+': ':'')+p.reason,notes).className=p.optional?'optionalCorrection':''}
  }
- if(unplaced.length){const other=document.createElement('div');other.className='redStyleUnplaced';panel.append(other);el('h4','Weitere Ausdrucksvorschläge',other);el('small','Diese Stellen überlappen mit anderen Korrekturen oder lassen sich nicht eindeutig markieren.',other);for(const x of unplaced){el('p','A: „'+x.original+'“ → '+plainCorrection(x.replacement),other);if(x.reason)el('small',plainCorrection(x.reason),other)}}
- el('small','Das Original bleibt gespeichert. A kennzeichnet sprachliche Verbesserungen, keine Rechtschreibfehler. Bei Schreibplänen zählen Sprachfehler nicht zum Mindeststandard.',panel);
+ if(unplaced.length){const other=document.createElement('div');other.className='redStyleUnplaced';panel.append(other);el('h4','Weitere Korrekturen und Stilvorschläge',other);el('small','Diese Stellen überlappen mit anderen Korrekturen oder lassen sich nicht eindeutig markieren.',other);for(const x of unplaced){el('p',x.kind+(x.optional?'*':'')+': „'+x.original+'“ → '+plainCorrection(x.replacement),other).className=x.optional?'optionalCorrection':'';if(x.reason)el('small',plainCorrection(x.reason),other)}}
+ el('small','Das Original bleibt gespeichert. Rote Markierungen kennzeichnen Fehler, blaue Markierungen mit * freiwillige Stilvorschläge. Bei Schreibplänen zählen Sprachfehler nicht zum Mindeststandard.',panel);
 }
 const helpByTask={};let helpKey='',helpBusy=false;
 function helpRender(){const box=$('helpChat');box.replaceChildren();const h=helpByTask[helpKey]||[];if(!h.length)el('p','Wo kommst du gerade nicht weiter?',box);for(const item of h){let m=el('div',item.text,box);m.className='helpChatMessage'+(item.role==='user'?' mine':'');}box.scrollTop=box.scrollHeight;}
@@ -592,7 +608,7 @@ function getExpert(attempt,d,p){
  const run=(async()=>{
   if(!account||!Number.isInteger(idx)||idx<0)throw Error('Einsendung nicht gefunden.');
   const payload={key:k,attemptIndex:idx,topic:lessons[d][1],task:taskText(d,p)};
-  if(isAdmin())payload.attempt={answer:attempt.answer,mode:attempt.mode||'text',imageId:attempt.imageId||null,feedback:{passed:attempt.feedback.passed===true,grade:attempt.feedback.grade,language:{edits:(attempt.feedback.language?.edits||[]).slice(0,100).map(x=>({kind:x.kind,original:x.original,replacement:x.replacement,reason:String(x.reason||'').slice(0,300)}))}}};
+  if(isAdmin())payload.attempt={answer:attempt.answer,mode:attempt.mode||'text',imageId:attempt.imageId||null,feedback:{passed:attempt.feedback.passed===true,grade:attempt.feedback.grade,language:{edits:(attempt.feedback.language?.edits||[]).slice(0,100).map(x=>({kind:x.kind,optional:x.optional,original:x.original,replacement:x.replacement,reason:String(x.reason||'').slice(0,300)}))}}};
   const f=await accountApi('/expert',payload);
   if(!validExpertTip(f.expertTip))throw Error('Neue Expertentipp-Version noch nicht verfügbar. Bitte Seite aktualisieren oder Backend-Deployment prüfen.');
   if(account?.id!==who||!data[k]?.attempts?.includes(attempt))throw Error('Die Einsendung ist nicht mehr verfügbar.');
@@ -838,5 +854,5 @@ function loggedInUI(){refreshStudentGrade();$('adaptiveOpen').hidden=!isAdmin();
 
 loggedOutUI();showLogin();
 </script>
-<script src="./pilot-v1.8.1.4.js?v=1.8.1.5.2"></script><script src="./learning-v1.7.6.8.js"></script><script src="./adaptive-v1.7.6.3.js"></script><script src="./personal-v1.7.6.8.js"></script>
+<script src="./pilot-v1.8.1.4.js?v=1.8.2.5"></script><script src="./learning-v1.7.6.8.js"></script><script src="./adaptive-v1.7.6.3.js"></script><script src="./personal-v1.7.6.8.js"></script>
 </body></html>
