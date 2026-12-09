@@ -72,3 +72,17 @@ export function attachNativeMetadata(e,profile,candidate,context){
  if(e.candidateId!==candidate.id||e.stage!==candidate.requiredStage||context.grade!==profile.grade||context.kb_version!==KB_VERSION||context.targets.length!==1||context.targets[0].id!==candidate.ability)throw Error('Aufgabe passt nicht zum Kompetenzziel.');
  return {...e,grade:profile.grade,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,planVersion:NATIVE_PLAN_VERSION,competencyId:candidate.ability,sourceIds:context.sources.map(s=>s.id),baseline:{keys:[...new Set(profile.competencies.flatMap(c=>(c.history||[]).map(x=>x.key)))],score:candidate.score,assessed:candidate.count,weak:candidate.evidence.length,recordedAt:new Date().toISOString()}};
 }
+
+export function nativeAssessmentContext(docs,e,{image=false}={}){
+ if(e?.planVersion!==NATIVE_PLAN_VERSION||e.knowledgeVersion!==KB_VERSION||e.assessmentVersion!==ASSESSMENT_VERSION||!gradeOk(e.grade)||!ids.includes(e.competencyId)||e.ability!==e.competencyId||!stages.includes(e.stage)||!Array.isArray(e.criteria)||e.criteria.length<3||e.criteria.length>5||!e.criteria.some(x=>x.core===true))throw Error('Gespeicherte Aufgabenrubrik ist nicht kompatibel.');
+ const id=e.competencyId,taskTags=['training',...tags[id],...(image?['handschrift']:[])];
+ const task={id:'adaptive-'+id,student_task:e.task,topic:e.topic,form:'Individuelle Kurzaufgabe',planning:false,competency_ids:[id],task_tags:taskTags,materials:[{id:'M1',label:e.topic,access:'inline',text:e.material}],adaptive_stage:e.stage,adaptive_criteria:e.criteria.map(({id,label,expectation,core})=>({id,label,expectation,core})),goal:e.goal};
+ return {...buildDidacticContext(docs,{grade:e.grade,competencyIds:[id],taskTags,purpose:'assessment'}),task,weights:{[id]:100},assessment_version:ASSESSMENT_VERSION};
+}
+export function nativeAdaptiveFeedback(f,e){
+ const r=f.competencyRatings?.find(x=>x.competency_id===e.competencyId);
+ const score=f.qualityScore;
+ if(!r||!Number.isInteger(score)||score<0||score>100||r.points!==score||!['beobachtet','nicht_gezeigt'].includes(r.status))throw Error('Die Zielkompetenz konnte nicht sicher bewertet werden. Bitte erneut versuchen.');
+ const achieved=f.passed===true&&score>=80;
+ return {...f,total:score,max:100,achieved,criteria:[{id:r.competency_id,label:e.label,points:score,max:100,reason:r.reason,quote:r.quote,core:true}],strength:f.strength,improvement:f.improve||(!achieved?'Prüfe noch einmal, ob alle Anforderungen erfüllt sind.':'Gut gemacht.'),next_step:r.next_action||f.question||f.improve||'Wende das Gelernte bei der nächsten Aufgabe an.',planVersion:NATIVE_PLAN_VERSION};
+}
