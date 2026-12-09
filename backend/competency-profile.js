@@ -40,7 +40,7 @@ function taskMeta(state,key,a){
 }
 const byDate=(a,b)=>a.at.localeCompare(b.at)||a.day-b.day||a.part-b.part;
 export function collectObservations(state,grade){
- const first=[],assisted=[],revisions=[],otherGrades=new Set(),legacyFirstKeys=[],undatedFirstKeys=[];
+ const first=[],assisted=[],revisions=[],otherGrades=new Set(),legacyFirstKeys=[],undatedFirstKeys=[],unverifiedFirstKeys=[];
  let submittedTasks=0;
  for(const [key,e] of Object.entries(state?.data||{})){
   if(!validKey(key))continue;
@@ -51,7 +51,9 @@ export function collectObservations(state,grade){
   for(const a of attempts)if(isNativeAssessment(a.feedback)&&a.feedback.grade!==grade)otherGrades.add(a.feedback.grade);
   if(!isNativeAssessment(original.feedback)&&original.feedback?.readable!==false&&text(original.answer,6000))legacyFirstKeys.push(key);
   if(!originalAt)undatedFirstKeys.push(key);
-  if(originalAt){
+  const isOriginal=original.assistance!=='revision'&&!original.rejectedRevision;
+  if(!isOriginal)unverifiedFirstKeys.push(key);
+  if(originalAt&&isOriginal){
    const ratings=nativeRatings(original,grade);
    if(ratings.length){
     const assistance=original.assistance==='help_recorded'?'help_recorded':original.assistance==='none_recorded'?'none_recorded':'unknown';
@@ -61,13 +63,13 @@ export function collectObservations(state,grade){
   }
   // One latest revision observation per distinct task and competency, including rejected drafts.
   const latest=new Map();
-  for(const a of attempts.slice(1)){
+  for(const a of attempts.slice(isOriginal?1:0)){
    const at=timestamp(a);if(!at)continue;
    for(const r of nativeRatings(a,grade))latest.set(r.id,{...r,...taskMeta(state,key,a),at,assistance:'revision',rejected:a.rejectedRevision===true});
   }
   revisions.push(...latest.values());
  }
- return {first:first.sort(byDate),assisted:assisted.sort(byDate),revisions:revisions.sort(byDate),otherGrades:[...otherGrades].sort(),legacyFirstKeys,undatedFirstKeys,submittedTasks};
+ return {first:first.sort(byDate),assisted:assisted.sort(byDate),revisions:revisions.sort(byDate),otherGrades:[...otherGrades].sort(),legacyFirstKeys,undatedFirstKeys,unverifiedFirstKeys,submittedTasks};
 }
 const weighted=rows=>rows.length?Math.round(rows.reduce((n,r,i)=>n+r.points*(i+1),0)/(rows.length*(rows.length+1)/2)):null;
 function summarizeSeries(rows){
@@ -91,7 +93,7 @@ export function summarizeCompetencies(state,grade,definitions){
   if(c.score===null||c.score>=75||weak.length<2)return [];
   return [{id:c.id,label:c.label,score:c.score,weakCount:weak.length,count:c.count,nextAction:weak.find(x=>x.nextAction)?.nextAction||null,evidence:weak}];
  }).sort((a,b)=>b.weakCount-a.weakCount||a.score-b.score||a.id.localeCompare(b.id));
- return {version:PROFILE_VERSION,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,grade,competencies,trainingGoals,submittedTasks:o.submittedTasks,firstDraftTasks:o.first.length,assistedFirstTasks:o.assisted.length,revisionTasks:new Set(o.revisions.map(r=>r.key)).size,legacyFirstKeys:o.legacyFirstKeys,undatedFirstKeys:o.undatedFirstKeys,otherGrades:o.otherGrades,policy:{window:5,weights:'1..n (oldest to newest)',firstDraftOnly:true,unknownAssistanceIncluded:true,trend:'last two minus previous two',weakThreshold:75,minimumWeakTasks:2}};
+ return {version:PROFILE_VERSION,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,grade,competencies,trainingGoals,submittedTasks:o.submittedTasks,firstDraftTasks:o.first.length,assistedFirstTasks:o.assisted.length,revisionTasks:new Set(o.revisions.map(r=>r.key)).size,legacyFirstKeys:o.legacyFirstKeys,undatedFirstKeys:o.undatedFirstKeys,unverifiedFirstKeys:o.unverifiedFirstKeys,otherGrades:o.otherGrades,policy:{window:5,weights:'1..n (oldest to newest)',firstDraftOnly:true,unknownAssistanceIncluded:true,trend:'last two minus previous two',weakThreshold:75,minimumWeakTasks:2}};
 }
 export async function readProfileGrade(db,userId){
  const row=await db.prepare('SELECT grade FROM coach_student_profiles WHERE user_id=?').bind(userId).first();
