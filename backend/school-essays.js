@@ -3,7 +3,7 @@ import {loadKnowledge,buildDidacticContext,KB_VERSION} from './didactics.js';
 import {ASSESSMENT_VERSION,assessText} from './didactic-assessment.js';
 import {formatDaily} from './daily-assessment.js';
 import {readProfileGrade} from './competency-profile.js';
-import {taskFor,lessonTopics} from './historical-diagnosis.js';
+import {taskFor} from './historical-diagnosis.js';
 export const SCHOOL_STORE='school-essay-v1';
 const MAX=18000,PLAN_MAX=10000;
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
@@ -116,15 +116,15 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
   if(p.rev!==v.rev)return reply({error:'Entwurf geändert. Bitte neu öffnen.'},409);
   if(v.status==='draft'&&v.input==='text'&&r.answer.trim().length<5)return reply({error:'Bitte schreibe zuerst deinen Text.'},400);
   if(v.status==='draft'&&v.input==='photo'&&!imageOk(p.image))return reply({error:'Bitte ein lesbares JPEG-Schreibblatt auswählen.'},400);
-  const old=r,photo=v.input==='photo',imageId=photo?'school-'+p.id:null;
+  const old=r,photo=v.input==='photo',imageId=photo?(v.status==='draft'?'school-'+p.id+'-'+crypto.randomUUID():v.imageId):null;
   if(photo&&v.status==='draft'){
    // Save the original photo before grading. A failed correction can be retried from that photo.
    const im=await db.prepare('INSERT INTO coach_images(user_id,image_id,image_data) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM coach_language_course_attempts WHERE id=? AND user_id=? AND feedback_json=?) ON CONFLICT(user_id,image_id) DO UPDATE SET image_data=excluded.image_data').bind(target,imageId,p.image,r.id,target,r.feedback_json).run();
    if(!im.meta.changes)return reply({error:'Einsendung geändert. Bitte neu öffnen.'},409);
   }
   v={...v,status:'grading',rev:v.rev+1,imageId,gradingStartedAt:iso(),submittedAt:v.submittedAt||iso()};
-  if(!(await replace(old,v)).meta.changes)return reply({error:'Einsendung bereits geändert. Bitte neu öffnen.'},409);
-  r=await get();lease=r;
+  if(!(await replace(old,v)).meta.changes){if(photo&&JSON.parse(old.feedback_json).status==='draft')await db.prepare('DELETE FROM coach_images WHERE user_id=? AND image_id=?').bind(target,imageId).run();return reply({error:'Einsendung bereits geändert. Bitte neu öffnen.'},409)}
+  r=await get();if(!r||JSON.parse(r.feedback_json).gradingStartedAt!==v.gradingStartedAt)throw Error('Einsendung inzwischen geändert.');lease=r;
   const image=photo?(await db.prepare('SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?').bind(target,imageId).first())?.image_data:null;
   if(photo&&!imageOk(image))throw Error('Gespeichertes Foto fehlt.');
   const context=schoolContext(await loadKnowledge(db),v);
@@ -134,7 +134,7 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
   const g=await assessText(env,context,photo?'':r.answer,null,route,params,modelCall,{daily:true,school:true,image});
   if(g.readable===false){
    const next={...v,status:'draft',rev:v.rev+1,gradingStartedAt:null,submittedAt:null,imageId:null};
-   await replace(r,next);lease=null;return reply({error:'Das Foto ist nicht sicher lesbar. Bitte ein neues Foto hochladen.',record:publicRow({...r,feedback_json:JSON.stringify(next)},true)},422);
+   if(!(await replace(r,next)).meta.changes)throw Error('Einsendung inzwischen geändert.');lease=null;await db.prepare('DELETE FROM coach_images WHERE user_id=? AND image_id=?').bind(target,imageId).run();return reply({error:'Das Foto ist nicht sicher lesbar. Bitte ein neues Foto hochladen.'},422);
   }
   const answer=g.transcript??r.answer;
   const feedback=formatDaily(g,context,answer,route);
