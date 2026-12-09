@@ -3,7 +3,7 @@
  const allowed=()=>account?.role==='student'&&account.username==='lotta'&&!!token;
  const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});
  const today=()=>dayFormatter.format(new Date());
- let result=null,loading=false,sending=false,draft='',editing=false,askedDiagnosis=false,request=null,refreshPending=false,animated=false,observedDay=today(),needsLoad=true,generation=0,mode='text',photo=null,inkDraft=null,opened=false,photoBusy=false,editorSession=0;
+ let result=null,loading=false,sending=false,helping=false,helpMessages=[],draft='',editing=false,askedDiagnosis=false,request=null,refreshPending=false,animated=false,observedDay=today(),needsLoad=true,generation=0,mode='text',photo=null,inkDraft=null,opened=false,photoBusy=false,editorSession=0;
  const add=(p,tag,t='',cls='')=>{const el=document.createElement(tag);el.textContent=t;if(cls)el.className=cls;p.append(el);return el};
  function button(p,t,fn,cls='primary'){const b=add(p,'button',t,cls);b.type='button';b.onclick=fn;return b}
  async function api(path,body={}){const auth=token;if(!allowed())throw Error('Bitte anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth},body:JSON.stringify(body),signal:AbortSignal.timeout(155000)});const f=await r.json();if(!r.ok)throw Error(f.error||'Anfrage fehlgeschlagen.');if(auth!==token)throw Error('Sitzung geändert.');return f}
@@ -47,11 +47,24 @@
    if(f.next_step){add(box,'h3','Dein nächster Schritt');const step=add(box,'p',f.next_step);if(typeof richTask==='function')richTask(step,f.next_step)}
    const d=add(box,'details');add(d,'summary','Bewertung im Detail');for(const c of f.criteria){add(d,'strong',c.label+' · '+c.points+'/'+c.max);const meter=add(d,'div','','personalResultTrack'),part=add(meter,'div','','personalResultFill');part.style.width=(100*c.points/c.max)+'%';part.dataset.tone=c.max>0&&c.points/c.max>=.75?'good':'focus';add(d,'p',c.reason);if(c.quote)add(d,'blockquote',c.quote)}
    const orig=add(box,'details');add(orig,'summary','Meine eingereichte Antwort');add(orig,'p',result.latest.answer);
+   if(result.achieved&&e.planVersion==='2.0.0'){const tip=add(box,'details','','expertTip');add(tip,'summary','💡 Expertentipp');const content=add(tip,'div','','expertBody');let busyTip=false;tip.addEventListener('toggle',async()=>{if(!tip.open||busyTip)return;busyTip=true;try{if(!validExpertTip(f.expertTip)){content.textContent='Dein Lernhinweis wird erstellt …';const response=await accountApi('/expert',{adaptiveDay:result.day});if(session!==editorSession||!content.isConnected)return;if(!validExpertTip(response.expertTip))throw Error('Expertentipp konnte nicht geladen werden.');f.expertTip=response.expertTip}expertContent({feedback:f},content)}catch(err){if(content.isConnected)content.textContent=err.message}finally{busyTip=false}})}
    if(f.imageId){const info=add(orig,'p','Originalbild wird geladen …');const auth=token;imageGet(f.imageId).then(v=>{if(auth!==token||session!==editorSession||!orig.isConnected)return;info.textContent=v?'Originalbild':'Originalbild nicht verfügbar';if(v){const img=add(orig,'img','','personalPreview');img.src=v;img.alt='Eingereichte Handschrift'}})}
    return;
   }
   const p=add(body,'section','','personalPanel');add(p,'h3',mode==='photo'?'Handschrift auf Papier':mode==='ink'?'Digitales Schreibblatt':'Deine Antwort');
   const errors=add(p,'p',message,'personalError');errors.setAttribute('role','status');
+  if(e.planVersion==='2.0.0'){
+   if(e.stage==='Transfer')add(task,'small','Probiere es diesmal ohne Denkhilfe. So kannst du zeigen, was du schon selbst kannst.','personalMuted');
+   else{
+    const panel=add(task,'details','','personalPanel');add(panel,'summary','Ich brauche einen Denkanstoß');
+    const helpText=add(panel,'div');for(const m of helpMessages){const line=add(helpText,'p',m.text);if(m.role==='assistant'&&typeof richTask==='function')richTask(line,m.text)}
+    const q=add(panel,'input');q.type='text';q.maxLength=600;q.placeholder='Wo kommst du gerade nicht weiter?';q.setAttribute('aria-label','Deine Frage zur Aufgabe');
+    const ask=button(panel,'Denkanstoß holen',async()=>{if(helping||sending||!allowed()||!result?.exercise)return;const question=q.value.trim()||'Wie kann ich anfangen?';const auth=token,g=generation,d=result.day;helping=true;ask.disabled=true;hintStatus.textContent='Deine Denkhilfe wird gesucht …';
+     try{const response=await accountApi('/help',{adaptiveDay:d,answer:mode==='text'?draft:'',question,history:helpMessages.slice(-6)});if(auth!==token||g!==generation||!allowed())return;helpMessages.push({role:'user',text:question},{role:'assistant',text:response.hint});if(session===editorSession&&panel.isConnected){add(helpText,'p',question);const line=add(helpText,'p',response.hint);if(typeof richTask==='function')richTask(line,response.hint);q.value='';hintStatus.textContent=''}}
+     catch(err){if(session===editorSession&&panel.isConnected)hintStatus.textContent=err.message}finally{helping=false;if(panel.isConnected)ask.disabled=false}
+    },'');ask.disabled=helping||sending;const hintStatus=add(panel,'small','','personalMuted');hintStatus.setAttribute('role','status');
+   }
+  }
   if(mode==='text'){
    const label=add(p,'label','Deine Antwort');label.htmlFor='personalAnswer';const input=add(p,'textarea');input.id='personalAnswer';input.rows=8;input.maxLength=4000;input.value=draft;input.disabled=sending;input.placeholder='Schreibe hier deine Antwort …';const counter=add(p,'div','','writingCount');writingCounts.text(counter,draft);
    const submit=button(p,sending?'Antwort wird geprüft …':'Antwort einreichen',()=>send(),'primary personalPrimary');submit.disabled=draft.trim().length<5||sending;
@@ -88,7 +101,7 @@
  }
  // Expiration is local UI housekeeping only; no scheduled API request.
  function resetDay(day){
-  observedDay=day;generation++;close();result=null;draft='';photo=null;inkDraft=null;photoBusy=false;opened=false;editing=false;askedDiagnosis=false;request=null;animated=false;refreshPending=false;needsLoad=true;
+  observedDay=day;generation++;close();result=null;helpMessages=[];draft='';photo=null;inkDraft=null;photoBusy=false;opened=false;editing=false;askedDiagnosis=false;request=null;animated=false;refreshPending=false;needsLoad=true;
   root.classList.remove('personalAttention');render();
  }
  function checkDay(){
@@ -126,7 +139,7 @@
  async function send(inkJpeg=null){
   if(!allowed())return;
   if(checkDay()||needsLoad){active();return}
-  const image=mode==='photo'?photo:mode==='ink'?inkJpeg:null;if(sending||loading||photoBusy||!result?.exercise||result.achieved||(mode==='text'?draft.trim().length<5:!image))return;
+  const image=mode==='photo'?photo:mode==='ink'?inkJpeg:null;if(helping){render('Bitte beende zuerst deine Denkhilfe.');return}if(sending||loading||photoBusy||!result?.exercise||result.achieved||(mode==='text'?draft.trim().length<5:!image))return;
   sending=true;request=request||crypto.randomUUID();render();const auth=token,g=generation;
   try{
    const f=await api('adaptive-student-submit',{day:result.day,mode,answer:mode==='text'?draft.trim():'',requestId:request,...(image?{image}:{})});
