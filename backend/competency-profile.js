@@ -1,3 +1,5 @@
+import {historicalResults,orderedSubmissions} from './historical-diagnosis.js';
+export {orderedSubmissions};
 // Read-only longitudinal profile, derived from the exact daily assessment, never from stars.
 import {loadKnowledge,KB_VERSION} from './didactics.js';
 import {ASSESSMENT_VERSION} from './didactic-assessment.js';
@@ -27,11 +29,6 @@ export function nativeRatings(a,grade){
  }
  return out;
 }
-export function orderedSubmissions(entry){
- // Archive entries may include rejected revisions interleaved with accepted attempts.
- // Unknown dates sort first, so an undated original cannot be silently replaced by a later first draft.
- return [...(Array.isArray(entry?.archivedAttempts)?entry.archivedAttempts:[]),...(Array.isArray(entry?.attempts)?entry.attempts:[])].filter(a=>a&&typeof a.answer==='string').map((a,i)=>({a,i,at:timestamp(a)})).sort((a,b)=>(a.at||'').localeCompare(b.at||'')||a.i-b.i).map(x=>x.a);
-}
 function taskMeta(state,key,a){
  const [day,part]=key.split('-').map(Number);
  const version=a.guideVersion==='quality-v1'?'quality':a.guideVersion==='original'?'new':a.guideVersion==='legacy'?'legacy':state.curriculumDays?.[day]==='new'?'new':'legacy';
@@ -39,7 +36,7 @@ function taskMeta(state,key,a){
  return {key,day:day+1,part:part+1,topic:d.topic,taskVersion:version,planning:!!d.tasks[part].planning};
 }
 const byDate=(a,b)=>a.at.localeCompare(b.at)||a.day-b.day||a.part-b.part;
-export function collectObservations(state,grade){
+export function collectObservations(state,grade,historical={}){
  const first=[],assisted=[],revisions=[],otherGrades=new Set(),legacyFirstKeys=[],undatedFirstKeys=[],unverifiedFirstKeys=[];
  let submittedTasks=0;
  for(const [key,e] of Object.entries(state?.data||{})){
@@ -49,15 +46,16 @@ export function collectObservations(state,grade){
   submittedTasks++;
   const original=attempts[0],originalAt=timestamp(original);
   for(const a of attempts)if(isNativeAssessment(a.feedback)&&a.feedback.grade!==grade)otherGrades.add(a.feedback.grade);
-  if(!isNativeAssessment(original.feedback)&&original.feedback?.readable!==false&&text(original.answer,6000))legacyFirstKeys.push(key);
+  const historicalFeedback=!isNativeAssessment(original.feedback)?historical[key]:null;
+  if(!isNativeAssessment(original.feedback)&&!historicalFeedback&&original.feedback?.readable!==false&&text(original.answer,6000))legacyFirstKeys.push(key);
   if(!originalAt)undatedFirstKeys.push(key);
   const isOriginal=original.assistance!=='revision'&&!original.rejectedRevision;
   if(!isOriginal)unverifiedFirstKeys.push(key);
   if(originalAt&&isOriginal){
-   const ratings=nativeRatings(original,grade);
+   const ratings=nativeRatings(historicalFeedback?{...original,feedback:historicalFeedback}:original,grade);
    if(ratings.length){
     const assistance=original.assistance==='help_recorded'?'help_recorded':original.assistance==='none_recorded'?'none_recorded':'unknown';
-    const item={...taskMeta(state,key,original),at:originalAt,assistance,ratings};
+    const item={...taskMeta(state,key,original),at:originalAt,assistance,source:historicalFeedback?'historical':'native',ratings};
     (assistance==='help_recorded'?assisted:first).push(item);
    }
   }
@@ -78,9 +76,9 @@ function summarizeSeries(rows){
  const trend=all.length>=4?Math.round((all.at(-1).points+all.at(-2).points-all.at(-3).points-all.at(-4).points)/2):null;
  return {score,count:recent.length,total:all.length,evidence:recent.slice().reverse(),history,trend,coverage:!recent.length?'none':recent.length===1?'initial':recent.length<5?'developing':'five_observations'};
 }
-export function summarizeCompetencies(state,grade,definitions){
+export function summarizeCompetencies(state,grade,definitions,historical={}){
  if(!validGrade(grade)||!Array.isArray(definitions)||definitions.length!==15||new Set(definitions.map(x=>x.id)).size!==15||ids.some(id=>!definitions.some(x=>x.id===id&&text(x.name,300))))throw Error('Ungültiger Kompetenzkatalog.');
- const o=collectObservations(state,grade);
+ const o=collectObservations(state,grade,historical);
  const flatten=(rows,id)=>rows.flatMap(({ratings,...meta})=>ratings.filter(r=>r.id===id).map(r=>({...r,...meta})));
  const competencies=ids.map(id=>{
   const label=definitions.find(x=>x.id===id).name;
@@ -93,7 +91,7 @@ export function summarizeCompetencies(state,grade,definitions){
   if(c.score===null||c.score>=75||weak.length<2)return [];
   return [{id:c.id,label:c.label,score:c.score,weakCount:weak.length,count:c.count,nextAction:weak.find(x=>x.nextAction)?.nextAction||null,evidence:weak}];
  }).sort((a,b)=>b.weakCount-a.weakCount||a.score-b.score||a.id.localeCompare(b.id));
- return {version:PROFILE_VERSION,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,grade,competencies,trainingGoals,submittedTasks:o.submittedTasks,firstDraftTasks:o.first.length,assistedFirstTasks:o.assisted.length,revisionTasks:new Set(o.revisions.map(r=>r.key)).size,legacyFirstKeys:o.legacyFirstKeys,undatedFirstKeys:o.undatedFirstKeys,unverifiedFirstKeys:o.unverifiedFirstKeys,otherGrades:o.otherGrades,policy:{window:5,weights:'1..n (oldest to newest)',firstDraftOnly:true,unknownAssistanceIncluded:true,trend:'last two minus previous two',weakThreshold:75,minimumWeakTasks:2}};
+ return {version:PROFILE_VERSION,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,grade,competencies,trainingGoals,submittedTasks:o.submittedTasks,historicalTasks:[...o.first,...o.assisted].filter(r=>r.source==='historical').length,firstDraftTasks:o.first.length,assistedFirstTasks:o.assisted.length,revisionTasks:new Set(o.revisions.map(r=>r.key)).size,legacyFirstKeys:o.legacyFirstKeys,undatedFirstKeys:o.undatedFirstKeys,unverifiedFirstKeys:o.unverifiedFirstKeys,otherGrades:o.otherGrades,policy:{window:5,weights:'1..n (oldest to newest)',firstDraftOnly:true,unknownAssistanceIncluded:true,trend:'last two minus previous two',weakThreshold:75,minimumWeakTasks:2}};
 }
 export async function readProfileGrade(db,userId){
  const row=await db.prepare('SELECT grade FROM coach_student_profiles WHERE user_id=?').bind(userId).first();
@@ -101,7 +99,9 @@ export async function readProfileGrade(db,userId){
 }
 export async function loadCompetencyProfile(db,userId){
  const [row,g,docs]=await Promise.all([db.prepare('SELECT state_json FROM coach_progress WHERE user_id=?').bind(userId).first(),readProfileGrade(db,userId),loadKnowledge(db)]);
- return {...summarizeCompetencies(JSON.parse(row?.state_json||'{}'),g.grade,docs['competencies.json'].records),gradeSource:g.gradeSource};
+ const state=JSON.parse(row?.state_json||'{}');
+ const historical=await historicalResults(db,userId,state,g.grade);
+ return {...summarizeCompetencies(state,g.grade,docs['competencies.json'].records,historical),gradeSource:g.gradeSource};
 }
 export async function competencyRoute(p,user,env,reply){
  if(!['admin','student'].includes(user.role))return reply({error:'Kein Zugriff.'},403);
