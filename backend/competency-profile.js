@@ -48,7 +48,7 @@ function transferMeta(state,key,a,meta){
   const prev=orderedSubmissions(e)[0],prevAt=timestamp(prev);
   if(!prev||!prevAt||!at||prevAt>=at)continue;
   const pm=taskMeta(state,k,prev),pg=(pm.taskVersion==='legacy'?topicGroups.legacy:topicGroups.new)[pm.day-1];
-  if(pg===group&&prev.assistance!=='none_recorded')priorHelp=true;
+  if(pg===group&&(prev.assistance!=='none_recorded'||e.helpUsed===true&&(!e.helpUsedAt||!Number.isFinite(Date.parse(e.helpUsedAt))||Date.parse(e.helpUsedAt)<=Date.parse(at))))priorHelp=true;
  }
  return {topicGroup:group,transferTopic:task?.topic||meta.topic,transferEligible:!!task&&!meta.planning&&!revisionTask&&!priorHelp&&a.assistance==='none_recorded'};
 }
