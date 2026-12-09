@@ -1,3 +1,4 @@
+import {ARGUMENT,REPORT,platformProfile,moduleState,moduleAccount,configOk} from './writing-modules.js';
 const encoder=new TextEncoder();
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
 const randomHex=n=>hex(crypto.getRandomValues(new Uint8Array(n)));
@@ -32,7 +33,7 @@ function validState(s){
  if(Object.keys(s.data).length>42||Object.keys(s.curriculumDays).length>14)return false;
  return Object.entries(s.data).every(([k,v])=>/^(?:[0-9]|1[0-3])-[0-2]$/.test(k)&&v&&typeof v.answer==='string'&&v.answer.length<=6000&&(v.planNotes===undefined||typeof v.planNotes==='string'&&v.planNotes.length<=10000)&&(v.helpUsed===undefined||typeof v.helpUsed==='boolean')&&(v.helpUsedAt===undefined||typeof v.helpUsedAt==='string'&&v.helpUsedAt.length<=40&&Number.isFinite(Date.parse(v.helpUsedAt)))&&(v.revisionDraft===undefined||typeof v.revisionDraft==='string'&&v.revisionDraft.length<=6000)&&(v.revisionOutcome===undefined||v.revisionOutcome&&typeof v.revisionOutcome.accepted==='boolean'&&typeof v.revisionOutcome.message==='string'&&v.revisionOutcome.message.length<=1000)&&Array.isArray(v.attempts)&&v.attempts.length<=30&&(v.archivedAttempts===undefined||Array.isArray(v.archivedAttempts)&&v.archivedAttempts.length<=300)&&typeof v.done==='boolean')&&Object.entries(s.curriculumDays).every(([k,v])=>/^(?:[0-9]|1[0-3])$/.test(k)&&['legacy','new'].includes(v));
 }
-export async function accountRoute(req,env,path,reply){
+export async function accountRoute(req,env,path,reply,activeModule=ARGUMENT){
  if(!env.COACH_DB)return reply({error:'Nutzerverwaltung noch nicht eingerichtet. D1-Bindung COACH_DB fehlt.'},503);
  const db=env.COACH_DB;
  try{
@@ -55,14 +56,23 @@ export async function accountRoute(req,env,path,reply){
   const hash=await passwordHash(p.password,user?.salt||'dummy-salt-for-missing-user');if(!user||!equal(hash,user.password_hash))return reply({error:'Benutzername oder Passwort falsch.'},401);
   const token=randomHex(32);
   await db.batch([db.prepare('DELETE FROM coach_sessions WHERE expires_at<=?').bind(Date.now()),db.prepare('INSERT INTO coach_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)').bind(await digest(token),user.id,Date.now()+12*3600*1000)]);
-  return reply({token,user:safeUser(user),...parseState(await stateRow(db,user.id))});
+  const profile=await platformProfile(db,user);
+  const active=profile.modules.includes(p.moduleId)?p.moduleId:profile.defaultModule;
+  return reply({token,user:safeUser(user),profile,activeModule:active,...parseState(await moduleState(db,user.id,active))});
  }
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
  if(path==='/account/logout'){await db.prepare('DELETE FROM coach_sessions WHERE token_hash=?').bind(await digest(req.headers.get('Authorization').slice(7))).run();return reply({ok:true})}
- if(path==='/account/student-profile'){
-  if(user.role!=='student')return reply({error:'Kein Zugriff.'},403);
-  const row=await db.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(user.id).first();
-  return reply({profile:row||{grade:null,difficulty:'adaptive'},knowledgeVersion:'2.0.0'});
+ if(path==='/account/resume'){
+  const profile=await platformProfile(db,user);
+  if(!profile.modules.includes(activeModule))return reply({error:'Modul nicht freigegeben.'},403);
+  return reply({user:safeUser(user),profile,activeModule,...parseState(await moduleState(db,user.id,activeModule))});
+ }
+ if(path==='/account/student-profile')return reply({profile:await platformProfile(db,user)});
+ if(['/account/state','/account/save','/account/admin-training-save','/account/image-get','/account/image-put'].includes(path)){
+   const active=activeModule;
+   const prof=await platformProfile(db,user);
+   if(!prof.modules.includes(active))return reply({error:'Schreibmodul nicht freigegeben.'},403);
+   if(active!==ARGUMENT)return moduleAccount(db,user,active,path,p,reply,validState,validImageId);
  }
  if(path==='/account/state')return reply(parseState(await stateRow(db,user.id)));
  if(path==='/account/save'||path==='/account/admin-training-save'){
@@ -110,14 +120,13 @@ export async function accountRoute(req,env,path,reply){
   const row=await db.prepare('SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?').bind(target.id,p.id).first();return reply({image:row?.image_data||null});
  }
  if(path==='/admin/student-profile'){
-  if(p.profile===undefined){
-   const row=await db.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(target.id).first();
-   return reply({profile:row||{grade:null,difficulty:'adaptive'},knowledgeVersion:'2.0.0'});
-  }
-  const v=p.profile;
-  if(!v||!Number.isInteger(v.grade)||v.grade<8||v.grade>13||!['adaptive','grade','advanced'].includes(v.difficulty))return reply({error:'Ungültiges Schülerprofil.'},400);
-  await db.prepare('INSERT INTO coach_student_profiles(user_id,grade,difficulty) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET grade=excluded.grade,difficulty=excluded.difficulty,updated_at=CURRENT_TIMESTAMP').bind(target.id,v.grade,v.difficulty).run();
-  return reply({profile:{grade:v.grade,difficulty:v.difficulty},knowledgeVersion:'2.0.0'});
+  const old=await platformProfile(db,target);
+  if(p.profile===undefined)return reply({profile:old});
+  const v={...old,...p.profile};
+  if(!configOk(v))return reply({error:'Klassenstufe, Module, Start und Anzahl prüfen.'},400);
+  const ops=[db.prepare('UPDATE coach_writing_profiles SET grade=?,difficulty=?,modules=?,default_module=?,starts_on=?,daily_count=? WHERE user_id=?').bind(v.grade,v.difficulty,JSON.stringify(v.modules),v.defaultModule,v.startsOn,v.dailyCount,target.id)];
+  if(v.grade>=8)ops.push(db.prepare('INSERT INTO coach_student_profiles(user_id,grade,difficulty) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET grade=excluded.grade,difficulty=excluded.difficulty').bind(target.id,v.grade,v.difficulty));
+  await db.batch(ops);return reply({profile:v});
  }
  if(path==='/admin/detail')return reply({user:safeUser(target),...parseState(await stateRow(db,target.id))});
  if(path==='/admin/reset'){

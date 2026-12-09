@@ -1,0 +1,21 @@
+.modDialog{width:min(720px,94vw);max-height:88dvh;padding:0;border:1px solid #cfc8df;border-radius:20px;background:#fffdf6;color:#242b33}
+.modDialog::backdrop{background:#25203688}
+.modDialog>div{padding:1.2rem}
+.modDialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.modDialog h2,.modDialog h3{margin:.5rem 0}
+.modDialog label,.modPlan label{display:block;margin:.5rem 0}
+.modDialog select,.modDialog textarea,.modPlan input,.modPlan textarea,.modPlan select{display:block;max-width:100%;font:inherit}
+.modDialog textarea{width:100%;min-height:120px}
+.modDialog button,.modPlan button{margin:4px;padding:.55rem .8rem}
+.modDialog details,.modTerms,.modPlan{padding:.6rem;margin:.5rem 0;border-radius:12px;border:1px solid #b8cfc4}
+.modDialog summary,.modTerms summary,.modPlan summary{cursor:pointer;font-weight:650}
+.modDialog blockquote{margin:.7rem 0;padding:.6rem 1rem;border-left:4px solid #3c806f;background:#eef5e9;white-space:pre-line}
+.modTrend{height:64px;display:flex;align-items:end;gap:4px}
+.modTrend span{display:inline-block;width:14px;background:#22674d;border-radius:3px}
+.modRow{border-bottom:1px solid #d5d9ce;margin:.5rem 0;padding:.4rem 0}
+.reporter button,.reporter summary{min-height:44px}
+.reporter #task,.reporter #method{line-height:1.6;white-space:pre-line}
+.reporter .brand h1{color:#225b4f}
+#moduleSwitch{font:inherit;padding:.45rem;border-radius:.6rem}
+#moduleSwitch[hidden]{display:none}
+@media(max-width:600px){.modDialog{max-height:93dvh;width:96vw}.modDialog>div{padding:.85rem}.modDialog button{min-height:44px}}

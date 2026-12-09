@@ -1,3 +1,6 @@
+import {REPORT,modules,platformProfile,moduleState} from './writing-modules.js';
+import {reportTask,reportContext} from './report-learning.js';
+import {examBank,reportTopics,schoolExercise} from './report-school.js';
 // School essays are independent records; no changes to regular training, coins or transfer scores.
 import {loadKnowledge,buildDidacticContext,KB_VERSION} from './didactics.js';
 import {ASSESSMENT_VERSION,assessText} from './didactic-assessment.js';
@@ -70,29 +73,40 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
  const db=env.COACH_DB,action=path.slice('/pilot/school-'.length),readOnly=['list','open','image'].includes(action);
  const target=await targetFor(db,user,p,readOnly);
  if(!target)return reply({error:'Kein Zugriff auf diese Schulaufgabe.'},403);
- const rows=()=>db.prepare('SELECT * FROM coach_language_course_attempts WHERE user_id=? AND course_id=? ORDER BY created_at DESC,id DESC').bind(target,SCHOOL_STORE).all();
- const get=()=>db.prepare('SELECT * FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(target,SCHOOL_STORE,p.id).first();
- const state=async()=>JSON.parse((await db.prepare('SELECT state_json FROM coach_progress WHERE user_id=?').bind(target).first())?.state_json||'{}');
+ const report=user.module===REPORT;
+ const storeId=report?'report-school-1.0.0':SCHOOL_STORE;
+ const profile=report?await platformProfile(db,target===user.id?user:{id:target,role:'student'}):null;
+ if(report&&(!profile.modules.includes(REPORT)||profile.grade<5||profile.grade>7))return reply({error:'Berichtsprofil prüfen.'},403);
+ const gradeFor=()=>report?{grade:profile.grade,gradeSource:'profile'}:readProfileGrade(db,target);
+ const imgRead=report?"SELECT image_data FROM coach_module_images WHERE module='bericht_by_gym' AND user_id=? AND image_id=?":'SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?';
+ const imgDelete=report?"DELETE FROM coach_module_images WHERE module='bericht_by_gym' AND user_id=? AND image_id=?":'DELETE FROM coach_images WHERE user_id=? AND image_id=?';
+ const imgInsert=report?"INSERT INTO coach_module_images(module,user_id,image_id,image_data) SELECT 'bericht_by_gym',?,?,?":'INSERT INTO coach_images(user_id,image_id,image_data) SELECT ?,?,?';
+ const rows=()=>db.prepare('SELECT * FROM coach_language_course_attempts WHERE user_id=? AND course_id=? ORDER BY created_at DESC,id DESC').bind(target,storeId).all();
+ const get=()=>db.prepare('SELECT * FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(target,storeId,p.id).first();
+ const state=async()=>JSON.parse((await moduleState(db,target,user.module||'argument'))?.state_json||'{}');
+ const groups=s=>report?reportTopics(db,s):existingTopics(s);
  let lease=null;
- const replace=async(r,v,answer=r.answer,model=r.model)=>db.prepare('UPDATE coach_language_course_attempts SET feedback_json=?,answer=?,model=? WHERE id=? AND user_id=? AND course_id=? AND feedback_json=?').bind(JSON.stringify(v),answer,model,r.id,target,SCHOOL_STORE,r.feedback_json).run();
+ const replace=async(r,v,answer=r.answer,model=r.model)=>db.prepare('UPDATE coach_language_course_attempts SET feedback_json=?,answer=?,model=? WHERE id=? AND user_id=? AND course_id=? AND feedback_json=?').bind(JSON.stringify(v),answer,model,r.id,target,storeId,r.feedback_json).run();
  try{
   if(action==='list'){
-   const [history,g,s]=await Promise.all([rows(),readProfileGrade(db,target),state()]);
-   return reply({grade:g.grade,gradeSource:g.gradeSource,freeTopics:bank.map(([id,topic])=>({id,topic})),existing:target===user.id?existingTopics(s).map(({id,topic,pieces,notes})=>({id,topic,count:pieces.length,hasPlan:!!notes||pieces.some(x=>x.planning)})):[],items:history.results.map(r=>publicRow(r)),readOnly:target!==user.id});
+   const [history,g,s]=await Promise.all([rows(),gradeFor(),state()]);
+   return reply({grade:g.grade,gradeSource:g.gradeSource,freeTopics:report?examBank.map(t=>({id:t.id,topic:t.topic})):bank.map(([id,topic])=>({id,topic})),existing:target===user.id?(await groups(s)).map(({id,topic,pieces,notes})=>({id,topic,count:pieces.length,hasPlan:!!notes||pieces.some(x=>x.planning)})):[],items:history.results.map(r=>publicRow(r)),readOnly:target!==user.id});
   }
   if(!uuid(p.id))return reply({error:'Ungültige Schulaufgaben-ID.'},400);
   let r=await get();
   if(action==='start'){
    if(r)return reply({record:publicRow(r,true)});
    if(!['free','workshop'].includes(p.mode)||!['text','photo'].includes(p.input)||![0,45,60,90,120].includes(p.minutes)||!text(p.topicId,400))return reply({error:'Ungültige Aufgabenwahl.'},400);
-   const {grade,gradeSource}=await readProfileGrade(db,target);
+   const {grade,gradeSource}=await gradeFor();
    if(user.role==='student'&&gradeSource==='default')return reply({error:'Bitte zuerst die Klassenstufe im Schülerprofil festlegen lassen.'},409);
-   const group=p.mode==='workshop'?existingTopics(await state()).find(g=>g.id===p.topicId):null;
-   const topic=p.mode==='free'?bank.find(([id])=>id===p.topicId)?.[1]:group?.topic;
+   const group=p.mode==='workshop'?(await groups(await state())).find(g=>g.id===p.topicId):null;
+   if(report&&p.minutes>60)return reply({error:'Bitte höchstens 60 Minuten wählen.'},400);
+   const reportItem=report?schoolExercise(group,p.topicId):null;
+   const topic=report?reportItem?.topic:p.mode==='free'?bank.find(([id])=>id===p.topicId)?.[1]:group?.topic;
    if(!topic)return reply({error:'Thema nicht verfügbar.'},404);
    const minutes=p.mode==='free'&&p.input==='text'?p.minutes:0;
-   const v={version:'school-v1',mode:p.mode,input:p.input,grade,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,task:schoolTask(topic,grade),minutes,deadline:minutes?new Date(Date.now()+minutes*60000).toISOString():null,status:'draft',rev:0,pieces:group?.pieces||[],plan:group?.notes||'',feedback:null};
-   await db.prepare('INSERT OR IGNORE INTO coach_language_course_attempts(id,user_id,course_id,stage_id,request_id,answer,feedback_json,model,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),target,SCHOOL_STORE,p.mode,p.id,'',JSON.stringify(v),'',iso()).run();
+   const v={version:'school-v1',mode:p.mode,input:p.input,grade,knowledgeVersion:report?modules[REPORT].knowledge:KB_VERSION,assessmentVersion:report?modules[REPORT].assessment:ASSESSMENT_VERSION,task:report?{...reportTask(reportItem),form:'Ereignisbericht'}:schoolTask(topic,grade),minutes,deadline:minutes?new Date(Date.now()+minutes*60000).toISOString():null,status:'draft',rev:0,pieces:group?.pieces||[],plan:group?.notes||'',feedback:null};
+   await db.prepare('INSERT OR IGNORE INTO coach_language_course_attempts(id,user_id,course_id,stage_id,request_id,answer,feedback_json,model,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),target,storeId,p.mode,p.id,'',JSON.stringify(v),'',iso()).run();
    r=await get();if(!r)throw Error('Aufgabe konnte nicht angelegt werden.');
    return reply({record:publicRow(r,true)});
   }
@@ -101,7 +115,7 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
   if(action==='open')return reply({record:publicRow(r,true),readOnly:target!==user.id});
   if(action==='image'){
    if(!v.imageId)return reply({image:null});
-   const im=await db.prepare('SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?').bind(target,v.imageId).first();return reply({image:im?.image_data||null});
+   const im=await db.prepare(imgRead).bind(target,v.imageId).first();return reply({image:im?.image_data||null});
   }
   if(action==='save'){
    if(v.status!=='draft'||v.input!=='text'||v.deadline&&Date.now()>=Date.parse(v.deadline))return reply({error:'Die Schreibzeit ist beendet oder die Aufgabe bereits eingereicht.'},409);
@@ -119,27 +133,27 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
   const old=r,photo=v.input==='photo',imageId=photo?(v.status==='draft'?'school-'+p.id+'-'+crypto.randomUUID():v.imageId):null;
   if(photo&&v.status==='draft'){
    // Save the original photo before grading. A failed correction can be retried from that photo.
-   const im=await db.prepare('INSERT INTO coach_images(user_id,image_id,image_data) SELECT ?,?,? WHERE EXISTS (SELECT 1 FROM coach_language_course_attempts WHERE id=? AND user_id=? AND feedback_json=?) ON CONFLICT(user_id,image_id) DO UPDATE SET image_data=excluded.image_data').bind(target,imageId,p.image,r.id,target,r.feedback_json).run();
+   const im=await db.prepare(imgInsert+' WHERE EXISTS (SELECT 1 FROM coach_language_course_attempts WHERE id=? AND user_id=? AND feedback_json=?) ON CONFLICT DO UPDATE SET image_data=excluded.image_data').bind(target,imageId,p.image,r.id,target,r.feedback_json).run();
    if(!im.meta.changes)return reply({error:'Einsendung geändert. Bitte neu öffnen.'},409);
   }
   v={...v,status:'grading',rev:v.rev+1,imageId,gradingStartedAt:iso(),submittedAt:v.submittedAt||iso()};
-  if(!(await replace(old,v)).meta.changes){if(photo&&JSON.parse(old.feedback_json).status==='draft')await db.prepare('DELETE FROM coach_images WHERE user_id=? AND image_id=?').bind(target,imageId).run();return reply({error:'Einsendung bereits geändert. Bitte neu öffnen.'},409)}
+  if(!(await replace(old,v)).meta.changes){if(photo&&JSON.parse(old.feedback_json).status==='draft')await db.prepare(imgDelete).bind(target,imageId).run();return reply({error:'Einsendung bereits geändert. Bitte neu öffnen.'},409)}
   r=await get();if(!r||JSON.parse(r.feedback_json).gradingStartedAt!==v.gradingStartedAt)throw Error('Einsendung inzwischen geändert.');lease=r;
-  const image=photo?(await db.prepare('SELECT image_data FROM coach_images WHERE user_id=? AND image_id=?').bind(target,imageId).first())?.image_data:null;
+  const image=photo?(await db.prepare(imgRead).bind(target,imageId).first())?.image_data:null;
   if(photo&&!imageOk(image))throw Error('Gespeichertes Foto fehlt.');
-  const context=schoolContext(await loadKnowledge(db),v);
+  const context=report?await reportContext(db,v.task,v.grade,'schulaufgabe'):schoolContext(await loadKnowledge(db),v);
   const route=chooseModel('/coach',{topic:v.task.topic,task:v.task.student_task,models:p.models,extended:true,...(photo?{mode:'photo',image}: {})},env);
   if(!p.models?.[route.category])route.model='gpt-6.2-sol';route.effort='low';route.maxTokens=14000;
   // Plan, reused parts and old scores are NOT sent to the grader. Only the submitted final essay is assessed.
   const g=await assessText(env,context,photo?'':r.answer,null,route,params,modelCall,{daily:true,school:true,image});
   if(g.readable===false){
    const next={...v,status:'draft',rev:v.rev+1,gradingStartedAt:null,submittedAt:null,imageId:null};
-   if(!(await replace(r,next)).meta.changes)throw Error('Einsendung inzwischen geändert.');lease=null;await db.prepare('DELETE FROM coach_images WHERE user_id=? AND image_id=?').bind(target,imageId).run();return reply({error:'Das Foto ist nicht sicher lesbar. Bitte ein neues Foto hochladen.'},422);
+   if(!(await replace(r,next)).meta.changes)throw Error('Einsendung inzwischen geändert.');lease=null;await db.prepare(imgDelete).bind(target,imageId).run();return reply({error:'Das Foto ist nicht sicher lesbar. Bitte ein neues Foto hochladen.'},422);
   }
   const answer=g.transcript??r.answer;
   const feedback=formatDaily(g,context,answer,route);
   if(!Number.isInteger(feedback.qualityScore))throw Error('Gesamtleistung nicht sicher bewertbar.');
-  const next={...v,status:'complete',rev:v.rev+1,gradingStartedAt:null,completedAt:iso(),feedback:{...feedback,orientationGrade:suggestedGrade(feedback.qualityScore),gradeScale:'app-orientation-v1',mode:v.mode,imageId}};
+  const next={...v,status:'complete',rev:v.rev+1,gradingStartedAt:null,completedAt:iso(),feedback:{...feedback,orientationGrade:report?null:suggestedGrade(feedback.qualityScore),gradeScale:'app-orientation-v1',mode:v.mode,imageId}};
   if(!(await replace(r,next,answer,g.model)).meta.changes)throw Error('Einsendung wurde inzwischen geändert oder gelöscht.');
   lease=null;const saved=await get();return reply({record:publicRow(saved,true)});
  }catch(e){

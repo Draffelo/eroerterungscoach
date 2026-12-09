@@ -13,10 +13,11 @@
  {id:'judgment',course:'judgment-v1',label:'Abwägung und Urteil',desc:'Gewichtung und Differenzierung',criteria:['judgment']},
  {id:'accuracy',course:'accuracy-v1',label:'Sprachrichtigkeit',desc:'Grammatik, Rechtschreibung, Zeichensetzung',criteria:['accuracy']}
  ];
- const canLearn=()=>isAdmin()||(account?.role==='student'&&account.username==='lotta');
+ const canLearn=()=>isAdmin()||(account?.role==='student');
  let campInfo=null,nativeProfile=null,profile=null,courses={},wallet=null,view='',home='',active=null,session=0,busy=false,pending=null,drafts=new Map(),diagnosisQueue=Promise.resolve(),pendingKeys=new Set(),dirtyKeys=new Set(),lastDiagnosisStart=0,diagnosisError='';
  const alive=g=>g===session&&dialog.open;
- async function api(path,p={}){if(!canLearn()||!token)throw Error('Bitte mit einem freigegebenen Konto anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(p),signal:AbortSignal.timeout(145000)});let f;try{f=await r.json()}catch{throw Error('Serverantwort ungültig.')}if(!r.ok){const e=Error(f.error||'Anfrage fehlgeschlagen.');e.status=r.status;throw e}return f}
+ let walletTarget=null;
+ async function api(path,p={}){if(!canLearn()||!token)throw Error('Bitte mit einem freigegebenen Konto anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(path==='rewards'&&walletTarget?{...p,userId:walletTarget}:p),signal:AbortSignal.timeout(145000)});let f;try{f=await r.json()}catch{throw Error('Serverantwort ungültig.')}if(!r.ok){const e=Error(f.error||'Anfrage fehlgeschlagen.');e.status=r.status;throw e}return f}
  const section=(title,desc)=>{const p=add(root,'div','','learnPanel');add(p,'h2',title);if(desc)add(p,'p',desc,'learnMuted');return p};
  const status=t=>$('learningStatus').textContent=t;
  function setView(v,title){view=v;root.replaceChildren();$('learningTitle').textContent=title;$('learningBack').hidden=v===home;status('');$('learningBody').scrollTop=0}
@@ -42,7 +43,7 @@
   setView('abilities','Mein Fähigkeitsstand');
   if(!nativeProfile){const p=section('Meine Schreibfähigkeiten');add(p,'p','Noch keine Fähigkeitsdaten verfügbar.');button(p,'Erneut laden',()=>load('abilities'));return}
   window.coachCompetencyUI.render(root,nativeProfile,{admin:isAdmin()});
-  const actions=section('Weiter üben');button(actions,'Zum Trainingslager',()=>load('camp'),true);button(actions,isAdmin()?'Lottas individuelle Übungen →':'Meine individuellen Übungen →',()=>openPersonalHistory());
+  const actions=section('Weiter üben');button(actions,'Zum Trainingslager',()=>load('camp'),true);button(actions,isAdmin()?'Individuelle Übungen →':'Meine individuellen Übungen →',()=>openPersonalHistory());
   if(isAdmin())add(actions,'p','Hier siehst du deine eigenen regulären Testaufgaben. Schülerprofile findest du in der Nutzerverwaltung.','learnMuted');
  }
  function dateLabel(at,full=false){const d=new Date(at||'');if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('de-DE',full?{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'2-digit'}).format(d)}
@@ -80,7 +81,7 @@
   try{
    const h=await api('adaptive-history',{offset});if(!alive(g)||auth!==token)return;
    setView('personal-history','Individuelle Lernentwicklung');
-   const p=section(isAdmin()?'Lottas individuelle Übungen':'Mein persönlicher Lernverlauf');
+   const p=section(isAdmin()?'Individuelle Übungen':'Mein persönlicher Lernverlauf');
    const stats=add(p,'div','','personalHistoryStats');for(const [n,t] of [[h.counts.passed,'Bestanden'],[h.counts.attempted,'Noch nicht bestanden'],[h.counts.coins,'Münzen verdient']]){const k=add(stats,'div');add(k,'strong',String(n));add(k,'small',t)}
    add(p,'p','Verpasste Aufgaben verfallen ohne Nachteile. Die Münzen sind vom Fähigkeitsstand getrennt.','learnMuted');
    const goals=section('Meine Trainingsziele');
@@ -113,7 +114,7 @@
  const friendly=(host,t)=>{if(typeof richTask==='function')richTask(host,t);else host.textContent=t||'';return host};
  function renderCamp(){
   setView('camp','Trainingslager');const p=section('Dein Trainingslager','Gezielt üben · passend zu deinem Fähigkeitsstand');
-  add(p,'p','Für jede erstmals bestandene Aufgabe erhältst du 5 Münzen. Wiederholungen dienen dem Üben und bringen keine zusätzlichen Münzen.');button(p,isAdmin()?'Lottas individuelle Lernentwicklung →':'Meine individuelle Lernentwicklung →',()=>openPersonalHistory());
+  add(p,'p','Für jede erstmals bestandene Aufgabe erhältst du 5 Münzen. Wiederholungen dienen dem Üben und bringen keine zusätzlichen Münzen.');button(p,isAdmin()?'Individuelle Lernentwicklung →':'Meine individuelle Lernentwicklung →',()=>openPersonalHistory());
   if(wallet) {const line=add(p,'div','','coinLine');add(line,'strong','◉ '+wallet.own.balance+' Münzen verfügbar','coinTotal');button(line,'Zum Münzshop →',()=>load('shop'))}
   else {add(p,'p','Der Münzshop ist noch nicht verfügbar. Bestandene Übungen werden dennoch für das spätere Münzkonto gespeichert.','learnMuted');button(p,'Münzshop öffnen',()=>load('shop'))}
   if(campInfo){
@@ -191,6 +192,7 @@
   if(!wallet){add(p,'p','Münzkonto nicht verfügbar.');button(p,'Erneut laden',()=>load('shop'));return}
   add(p,'div','◉ '+wallet.own.balance+' Münzen','coinTotal');add(p,'p',wallet.own.earned+' verdient · '+wallet.own.spent+' eingelöst oder reserviert','learnMuted');
   if(isAdmin()){
+   if(wallet.students?.length){const l=add(p,'label','Schülerkonto auswählen'),s=add(l,'select');for(const u of wallet.students)s.add(new Option(u.display_name,u.id));s.value=wallet.studentId;s.onchange=()=>{walletTarget=s.value;load('shop')};}
    if(wallet.studentWallet)add(p,'p','Schülerkonto: '+wallet.studentWallet.balance+' Münzen verfügbar');
    const c=section('Belohnungen verwalten','Du bestimmst selbst, welche Prämien verfügbar sind und was sie kosten.');
    const name=add(c,'input');name.placeholder='Name der Belohnung';name.maxLength=100;const desc=add(c,'input');desc.placeholder='Beschreibung / Bedingungen (freiwillig)';desc.maxLength=300;const cost=add(c,'input');cost.type='number';cost.min='1';cost.max='10000';cost.step='1';cost.placeholder='Münzen';

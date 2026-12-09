@@ -119,7 +119,7 @@ export function nativeFixture(docs,grade=10){
 export async function nativeSource(db,source,fixtureGrade=10,ownId=null){
  const docs=await loadKnowledge(db);
  if(source==='fixture'){if(!gradeOk(fixtureGrade))throw Error('Ungültige Klassenstufe.');return {profile:nativeFixture(docs,fixtureGrade),history:[],docs}}
- const target=ownId?{id:ownId}:await db.prepare("SELECT id FROM coach_users WHERE username='lotta' AND role='student'").first();
+ const target=ownId?{id:ownId}:await db.prepare("SELECT id FROM coach_users WHERE role='student' AND id IN (SELECT p.user_id FROM coach_writing_profiles p,json_each(p.modules) m WHERE m.value='argument') ORDER BY created_at,id LIMIT 1").first();
  if(!target)return null;
  const profile=await loadCompetencyProfile(db,target.id);
  if(profile.gradeSource==='default')throw Error('Bitte zuerst die Klassenstufe im Schülerprofil speichern.');

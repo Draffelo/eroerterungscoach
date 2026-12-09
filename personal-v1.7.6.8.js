@@ -1,6 +1,6 @@
 (()=>{
  const root=document.getElementById('personalDaily'),dialog=document.getElementById('personalDialog'),body=document.getElementById('personalBody');
- const allowed=()=>account?.role==='student'&&account.username==='lotta'&&!!token;
+ const allowed=()=>account?.role==='student'&&!isReport()&&!!token;
  const dayFormatter=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});
  const today=()=>dayFormatter.format(new Date());
  let result=null,loading=false,sending=false,helping=false,helpMessages=[],draft='',editing=false,askedDiagnosis=false,request=null,refreshPending=false,animated=false,observedDay=today(),needsLoad=true,generation=0,mode='text',photo=null,inkDraft=null,opened=false,photoBusy=false,editorSession=0;

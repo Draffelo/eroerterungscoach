@@ -34,7 +34,7 @@ test('aggregate course progress uses authenticated account and separates courses
  const reply=(body,status=200)=>({body,status});
  const rows=[{course_id:'starts-v1',stage_id:'S1',feedback_json:'{"achieved":true}'},{course_id:'argument-v1',stage_id:'A1-1',feedback_json:'{"achieved":true}'},{course_id:'daily-abilities-v1',stage_id:'S1',feedback_json:'{"achieved":true}'}];
  let bound;const db={prepare:()=>({bind:id=>{bound=id;return {all:async()=>({results:rows})}}})};
- const r=await courseRoute('/pilot/courses-progress',{}, {role:'student',username:'lotta',id:'own'}, {COACH_DB:db},reply);
+ const r=await courseRoute('/pilot/courses-progress',{}, {role:'student',moduleAccess:true,username:'authorized-student',id:'own'}, {COACH_DB:db},reply);
  assert.equal(bound,'own');assert.equal(r.status,200);assert.equal(Object.keys(r.body.courses).length,8);
  assert.equal(r.body.courses['starts-v1'].completedExercises,1);assert.equal(r.body.courses['argument-v1'].completedExercises,1);assert.equal(r.body.courses['words-v1'].completedExercises,0);
  assert.equal((await courseRoute('/pilot/courses-progress',{}, {role:'student',username:'other'}, {},reply)).status,403);

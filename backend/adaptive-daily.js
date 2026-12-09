@@ -70,7 +70,7 @@ export function validateAdaptive(v,candidates){
 }
 async function sourceData(db,source,ownId=null){
  if(source==='fixture')return {...fixtureProfile(),progress:{}};
- const target=ownId?{id:ownId}:await db.prepare("SELECT id FROM coach_users WHERE username='lotta' AND role='student'").first();
+ const target=ownId?{id:ownId}:await db.prepare("SELECT id FROM coach_users WHERE role='student' AND id IN (SELECT p.user_id FROM coach_writing_profiles p,json_each(p.modules) m WHERE m.value='argument') ORDER BY created_at,id LIMIT 1").first();
  if(!target)return null;
  const data=await loadAbilityProfile(db,target.id);
  const rows=(await db.prepare('SELECT * FROM coach_language_course_attempts WHERE user_id=? ORDER BY created_at,id').bind(target.id).all()).results;

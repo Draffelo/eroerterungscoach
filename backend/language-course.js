@@ -7,7 +7,7 @@ import {additionalCurriculum} from './curriculum-argument.js';
 import {additionalWriting} from './curriculum-writing.js';
 import {startsVariants,wordsVariants} from './language-bank.js';
 // Admin-only, independent of regular training. Editorial exercises for grade 10.
-export const canUseLearning=user=>user?.role==='admin'||(user?.role==='student'&&user.username==='lotta');
+export const canUseLearning=user=>user?.role==='admin'||(user?.role==='student'&&user.moduleAccess===true);
 export const COURSE='starts-v1';
 const dimensions={
  recognition:'Erkennen und Benennen',function:'Sprachliche Funktion',variation:'Satzanfänge und Satzstruktur',accuracy:'Sprachrichtigkeit',meaning:'Sinnwahrung',precision:'Präzision und Sachlichkeit',flow:'Textfluss und Verknüpfung',transfer:'Eigenständiger Transfer',argument:'Argumentative Verständlichkeit',relation:'Logische Beziehungen',reference:'Eindeutige Bezüge',cohesion:'Textzusammenhang',claim:'Behauptung und Themenbezug',reasoning:'Begründung und Wirkzusammenhang',example:'Konkretisierung des Beispiels',conclusion:'Folgerung und Urteil',judgment:'Differenzierung und Gewichtung',source:'Quellenverständnis und Aussagekraft',relevance:'Relevanz und Passung',organization:'Aufbau und Gliederung',counter:'Umgang mit Gegenargumenten',rule:'Regelwissen und Anwendung'
