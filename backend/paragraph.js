@@ -1,3 +1,4 @@
+import {schoolRoute} from './school-essays.js';
 import {historicalRoute} from './historical-diagnosis.js';
 import {competencyRoute} from './competency-profile.js';
 import {bayernRoute} from './bayern-workshop.js';
@@ -97,6 +98,7 @@ async function grade(env,s,answer,previous,first,route,params){
  throw Error('Korrektur nicht validierbar: '+last.message);
 }
 export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
+ if(path.startsWith('/pilot/school-'))return schoolRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/adaptive-history'||path==='/pilot/adaptive-profile'||path==='/pilot/adaptive-generate'||path==='/pilot/adaptive-student-today'||path==='/pilot/adaptive-student-submit')return adaptiveRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/courses-progress'||path==='/pilot/course-progress'||path==='/pilot/course-submit')return courseRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(path==='/pilot/student-profile'||path==='/pilot/student-analyze')return studentLearningRoute(path,p,user,env,reply,chooseModel,params,modelCall);

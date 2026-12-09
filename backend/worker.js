@@ -29,11 +29,12 @@ export default {async fetch(req,env){
  if(!env.OPENAI_API_KEY||!env.COACH_DB||!env.COACH_LIMIT)return reply({error:'Backend noch nicht vollständig eingerichtet.'},503);
  try{
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
- const readOnly=['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/historical-status','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
+ const readOnly=['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/historical-status','/pilot/school-list','/pilot/school-open','/pilot/school-image','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
  const rewardAction=path.startsWith('/pilot/reward-');
- const {success}=await env.COACH_LIMIT.limit({key:(path==='/count-handwriting'?'count:':readOnly?'read:'+path+':':rewardAction?'reward:':path==='/pilot/historical-run'?'historical:':'coach:')+user.id});
+ // School draft saving is an authenticated, size-limited database write (no model call).
+ const {success}=path==='/pilot/school-save'?{success:true}:await env.COACH_LIMIT.limit({key:(path==='/count-handwriting'?'count:':readOnly?'read:'+path+':':rewardAction?'reward:':path==='/pilot/historical-run'?'historical:':'coach:')+user.id});
  if(!success)return reply({error:'Zu viele Anfragen. Bitte in einer Minute erneut versuchen.'},429);
- const cap=path==='/coach'||path==='/count-handwriting'||path==='/pilot/adaptive-student-submit'?2200000:24000;
+ const cap=path==='/coach'||path==='/count-handwriting'||path==='/pilot/adaptive-student-submit'||path==='/pilot/school-submit'?2200000:path==='/pilot/school-save'?200000:24000;
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
  const raw=await req.text();if(raw.length>cap)return reply({error:'Anfrage zu groß.'},413);
  let p;try{p=JSON.parse(raw)}catch{return reply({error:'Ungültige Anfrage.'},400)}
