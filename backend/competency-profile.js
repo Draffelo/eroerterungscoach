@@ -1,4 +1,4 @@
-import {historicalResults,orderedSubmissions} from './historical-diagnosis.js';
+import {historicalResults,orderedSubmissions,taskFor} from './historical-diagnosis.js';
 export {orderedSubmissions};
 // Read-only longitudinal profile, derived from the exact daily assessment, never from stars.
 import {loadKnowledge,KB_VERSION} from './didactics.js';
@@ -35,6 +35,23 @@ function taskMeta(state,key,a){
  const d=dailyCurriculum[version][day];
  return {key,day:day+1,part:part+1,topic:d.topic,taskVersion:version,planning:!!d.tasks[part].planning};
 }
+// The six workshop days are one topic, not six independent transfer contexts.
+const topicGroups={legacy:['phone','transport','uniform','start','social','homework','ai','food','sport','helmet','mixed','survey-phone','returns','transport'],new:['phone','transport','uniform','start','social','homework','ai','returns','returns','returns','returns','returns','returns','transport']};
+function transferMeta(state,key,a,meta){
+ const group=(meta.taskVersion==='legacy'?topicGroups.legacy:topicGroups.new)[meta.day-1];
+ const task=taskFor(state,key,a);
+ const revisionTask=meta.taskVersion==='legacy'?['7-2','9-2','10-0','10-1','10-2','11-2','12-0'].includes(key):key==='12-2';
+ const at=timestamp(a);
+ let priorHelp=false;
+ for(const [k,e] of Object.entries(state.data||{})){
+  if(k===key||!validKey(k))continue;
+  const prev=orderedSubmissions(e)[0],prevAt=timestamp(prev);
+  if(!prev||!prevAt||!at||prevAt>=at)continue;
+  const pm=taskMeta(state,k,prev),pg=(pm.taskVersion==='legacy'?topicGroups.legacy:topicGroups.new)[pm.day-1];
+  if(pg===group&&prev.assistance!=='none_recorded')priorHelp=true;
+ }
+ return {topicGroup:group,transferTopic:task?.topic||meta.topic,transferEligible:!!task&&!meta.planning&&!revisionTask&&!priorHelp&&a.assistance==='none_recorded'};
+}
 const byDate=(a,b)=>a.at.localeCompare(b.at)||a.day-b.day||a.part-b.part;
 export function collectObservations(state,grade,historical={}){
  const first=[],assisted=[],revisions=[],otherGrades=new Set(),legacyFirstKeys=[],undatedFirstKeys=[],unverifiedFirstKeys=[];
@@ -55,7 +72,8 @@ export function collectObservations(state,grade,historical={}){
    const ratings=nativeRatings(historicalFeedback?{...original,feedback:historicalFeedback}:original,grade);
    if(ratings.length){
     const assistance=original.assistance==='help_recorded'?'help_recorded':original.assistance==='none_recorded'?'none_recorded':'unknown';
-    const item={...taskMeta(state,key,original),at:originalAt,assistance,source:historicalFeedback?'historical':'native',ratings};
+    const meta=taskMeta(state,key,original);
+    const item={...meta,...transferMeta(state,key,original,meta),at:originalAt,assistance,source:historicalFeedback?'historical':'native',ratings};
     (assistance==='help_recorded'?assisted:first).push(item);
    }
   }
