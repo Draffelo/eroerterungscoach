@@ -781,7 +781,7 @@ function splitTaskOptions(value){
 }
 function renderTaskPrompt(target,value){
  const parts=splitTaskOptions(value);
- if(!parts){richTask(target,value);return}
+ if(!parts){richTask(target,value);target.style.whiteSpace='pre-line';return}target.style.whiteSpace='normal';
  target.replaceChildren();
  const add=(tag,cls)=>{const e=document.createElement(tag);e.className=cls;target.append(e);return e};
  if(parts.before)richTask(add('span','taskPromptIntro'),parts.before);
