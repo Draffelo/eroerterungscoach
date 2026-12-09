@@ -14,7 +14,7 @@
  {id:'accuracy',course:'accuracy-v1',label:'Sprachrichtigkeit',desc:'Grammatik, Rechtschreibung, Zeichensetzung',criteria:['accuracy']}
  ];
  const canLearn=()=>isAdmin()||(account?.role==='student'&&account.username==='lotta');
- let nativeProfile=null,profile=null,courses={},wallet=null,view='',home='',active=null,session=0,busy=false,pending=null,drafts=new Map(),diagnosisQueue=Promise.resolve(),pendingKeys=new Set(),dirtyKeys=new Set(),lastDiagnosisStart=0,diagnosisError='';
+ let campInfo=null,nativeProfile=null,profile=null,courses={},wallet=null,view='',home='',active=null,session=0,busy=false,pending=null,drafts=new Map(),diagnosisQueue=Promise.resolve(),pendingKeys=new Set(),dirtyKeys=new Set(),lastDiagnosisStart=0,diagnosisError='';
  const alive=g=>g===session&&dialog.open;
  async function api(path,p={}){if(!canLearn()||!token)throw Error('Bitte mit einem freigegebenen Konto anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(p),signal:AbortSignal.timeout(145000)});let f;try{f=await r.json()}catch{throw Error('Serverantwort ungültig.')}if(!r.ok){const e=Error(f.error||'Anfrage fehlgeschlagen.');e.status=r.status;throw e}return f}
  const section=(title,desc)=>{const p=add(root,'div','','learnPanel');add(p,'h2',title);if(desc)add(p,'p',desc,'learnMuted');return p};
@@ -108,13 +108,28 @@
    if(h.nextOffset!==null)button(list,'Ältere Aufgaben →',()=>openPersonalHistory(h.nextOffset));
   }catch(e){if(alive(g)&&auth===token){root.replaceChildren();add(root,'p',e.message);button(root,'Erneut versuchen',()=>openPersonalHistory(offset))}}finally{busy=false}
  }
+ const courseMax=f=>f?.max===100?100:20;
+ const courseResult=f=>Number.isInteger(f?.total)?f.total+'/'+courseMax(f)+' · '+Math.round(100*f.total/courseMax(f))+' %':'Ohne Punktzahl';
+ const friendly=(host,t)=>{if(typeof richTask==='function')richTask(host,t);else host.textContent=t||'';return host};
  function renderCamp(){
-  setView('camp','Trainingslager');const p=section('Dein Trainingslager','Gezielte Übungen · unabhängig vom Fähigkeitsstand');
+  setView('camp','Trainingslager');const p=section('Dein Trainingslager','Gezielt üben · passend zu deinem Fähigkeitsstand');
   add(p,'p','Für jede erstmals bestandene Aufgabe erhältst du 5 Münzen. Wiederholungen dienen dem Üben und bringen keine zusätzlichen Münzen.');button(p,isAdmin()?'Lottas individuelle Lernentwicklung →':'Meine individuelle Lernentwicklung →',()=>openPersonalHistory());
   if(wallet) {const line=add(p,'div','','coinLine');add(line,'strong','◉ '+wallet.own.balance+' Münzen verfügbar','coinTotal');button(line,'Zum Münzshop →',()=>load('shop'))}
   else {add(p,'p','Der Münzshop ist noch nicht verfügbar. Bestandene Übungen werden dennoch für das spätere Münzkonto gespeichert.','learnMuted');button(p,'Münzshop öffnen',()=>load('shop'))}
-  const recommended=areas.filter(a=>a.course&&courseFocus(a).length).sort((a,b)=>courseFocus(b)[0].latestTopics-courseFocus(a)[0].latestTopics);
-  if(recommended.length){const a=recommended[0],pat=courseFocus(a)[0],rec=section('Dein empfohlener Schwerpunkt',pat.label+' · '+pat.latestTopics+'/'+pat.latestAssessed+' Texte mit Befund');if(pat.repeatedExpressions?.length)add(rec,'p','Wiederkehrender Ausdruck: „'+pat.repeatedExpressions[0].expression+'“');button(rec,'Jetzt gezielt trainieren',()=>renderCourse(a),true)}
+  if(campInfo){
+   add(p,'small','Bewertung nach Bayern 2.0 · Klasse '+campInfo.grade+(campInfo.gradeSource==='default'?' (vorläufig)':'')+' · Aufgabenbestand für Klasse 10','learnMuted');
+   add(p,'small','Die Übungen trainieren gezielt einzelne Fähigkeiten. Sie verändern deinen Fähigkeitsstand nicht direkt.','learnMuted');
+  }
+  const recommended=(campInfo?.recommendations||[]).filter(r=>areas.some(a=>a.course===r.courseId)&&courses[r.courseId]);
+  if(recommended.length){
+   const rec=section('Das könntest du als Nächstes üben','Vorschläge aus deinen bisherigen Schreibaufgaben. Du entscheidest, welchen Kurs du öffnest.');
+   for(const r of recommended){const a=areas.find(x=>x.course===r.courseId),card=add(rec,'div','','campRecommendation'),head=add(card,'div','','learnLine');add(head,'strong',a.label);add(head,'small',r.score+' % · '+r.weakCount+' von '+r.count+' Aufgaben mit Übungsbedarf','learnMuted');
+    add(card,'p',window.coachCompetencyUI?.label(r.competencyId)||a.desc);
+    if(r.sharedLanguage)add(card,'small','Dein Fähigkeitsstand zeigt allgemeinen Übungsbedarf beim klaren Schreiben. Ob Satzbau oder Wortwahl die Ursache ist, lässt sich daraus allein nicht erkennen.','learnMuted');
+    if(r.nextAction)friendly(add(card,'p'),r.nextAction);
+    button(card,'Jetzt üben →',()=>renderCourse(a),true);
+   }
+  }else add(p,'p',campInfo?.profileAvailable?'Momentan gibt es keinen ausreichend belegten offenen Kursschwerpunkt. Du kannst jeden Kurs frei wählen.':'Dein Fähigkeitsstand ist noch nicht verfügbar. Du kannst trotzdem jeden Kurs frei wählen.','learnMuted');
   const grid=add(root,'div','','learnGrid');for(const a of areas){const course=courses[a.course];const c=add(grid,course?'button':'div','','learnTile '+(course?'campTileActive':'campTileInactive'));if(course){c.type='button';c.onclick=()=>renderCourse(a);c.setAttribute('aria-label',a.label+' – '+course.completedExercises+' von '+course.exerciseCount+' Aufgaben bestanden');}add(c,'span',a.label,'campTileTitle');add(c,'span',a.desc,'learnMuted campTileDescription');if(course){const m=add(c,'span','','learnMeter campTileMeter');const line=add(m,'span','','learnLine');add(line,'span','Bestandene Aufgaben');add(line,'strong',course.completedExercises+'/'+course.exerciseCount);const track=add(m,'span','','learnTrack');const fill=add(track,'span','','learnFill');fill.style.width=(100*course.completedExercises/course.exerciseCount)+'%';fill.dataset.tone=course.completedExercises/course.exerciseCount>=.8?'good':course.completedExercises/course.exerciseCount>=.6?'mid':'focus';const bottom=add(c,'span','','learnLine');add(bottom,'small',course.completed+'/5 Level abgeschlossen','learnMuted');add(bottom,'span','→','campTileArrow')}else add(c,'span',a.course?'Kurs konnte nicht geladen werden.':'Kurs noch in Vorbereitung.','learnMuted campTileDescription')}
  }
  function renderCourse(a){
@@ -133,28 +148,41 @@
    if(!s.unlocked){add(panel,'p','Zuerst alle Aufgaben der vorherigen Level abschließen. Bereits erreichte Ergebnisse bleiben erhalten.','learnMuted');continue}
    const d=add(panel,'details','','levelTasks');d.open=i===current;add(d,'summary',s.achieved?'Abgeschlossene Übungen ansehen':'Übungen anzeigen');
    for(const [j,e] of s.exercises.entries()){
-    const row=add(d,'div','','campExercise levelExercise');row.dataset.done=e.achieved?'yes':'no';const l=add(row,'div');add(l,'strong',(e.achieved?'✓ ':'')+'Übung '+(j+1)+(e.achieved?' · bestanden':''));add(l,'small',e.latest?'Letzter Versuch: '+e.latest.feedback.total+'/20 · '+e.attemptCount+' Versuche':'5 Münzen beim erstmaligen Bestehen','learnMuted');button(row,e.achieved?'Wiederholen':'Starten →',()=>renderExercise(a,e.id),!e.achieved);
+    const row=add(d,'div','','campExercise levelExercise');row.dataset.done=e.achieved?'yes':'no';const l=add(row,'div');add(l,'strong',(e.achieved?'✓ ':'')+'Übung '+(j+1)+(e.achieved?' · bestanden':''));add(l,'small',e.latest?'Letzter Versuch: '+courseResult(e.latest.feedback)+' · '+e.attemptCount+' Versuche':'5 Münzen beim erstmaligen Bestehen','learnMuted');button(row,e.achieved?'Wiederholen':'Starten →',()=>renderExercise(a,e.id),!e.achieved);
    }
   }
-  add(p,'small','Bestehen: mindestens 16/20 Punkte und alle Kernkriterien mindestens 3/4.','learnMuted');
+  add(p,'small','Neue Bewertung: mindestens 80/100 Punkte, alle Kernanforderungen erfüllt und die zugehörigen Fähigkeiten mindestens 75 %. Alte Ergebnisse bleiben unverändert.','learnMuted');
  }
  function findExercise(a,id){const c=courses[a.course],i=c.stages.findIndex(s=>s.exercises.some(e=>e.id===id));return {c,i,e:c.stages[i]?.exercises.find(e=>e.id===id)}}
- function renderExercise(a,id){const {c,i,e}=findExercise(a,id);if(!e?.unlocked)return;active=a;setView('exercise',a.label+' · '+e.title);const p=section('Level '+(i+1)+' von 5 · '+e.title,e.goal);add(p,'small',e.achieved?'Bereits bestanden · Wiederholung ohne weitere Münzen':'◉ 5 Münzen beim erstmaligen Bestehen','learnMuted');const steps=add(p,'div','','learnSteps');for(const [j,x] of c.stages.entries()){const q=add(steps,'span',String(j+1));q.dataset.state=!x.unlocked?'locked':x.achieved?'done':j===i?'active':'open';q.title='Level '+(j+1)+' · '+(!x.unlocked?'Gesperrt':x.achieved?'Abgeschlossen':'Verfügbar')}add(p,'blockquote',e.text,'learnSource');add(p,'h3','Dein Auftrag');add(p,'p',e.task);if(i===4&&e.attemptCount>0)add(p,'small','Wiederholung nach bereits erhaltener Korrektur – kein neuer unabhängiger Transfernachweis.');const input=add(p,'textarea');input.lang='de';input.spellcheck=false;input.maxLength=4000;input.rows=7;input.placeholder='Formuliere deine eigene Lösung …';const dk=a.course+':'+id;input.value=drafts.get(dk)??e.latest?.answer??'';const counter=add(p,'div','','writingCount');writingCounts.text(counter,input.value);input.oninput=()=>{writingCounts.text(counter,input.value);drafts.set(dk,input.value);pending=null};const btn=button(p,'Antwort einreichen',async()=>{if(busy)return;const answer=input.value.trim();if(answer.length<5){status('Bitte formuliere zuerst deine eigene Lösung.');return}const g=session;busy=true;btn.disabled=true;input.readOnly=true;status('Deine Lösung wird korrigiert …');try{if(!pending||pending.id!==dk||pending.answer!==answer)pending={id:dk,answer,requestId:crypto.randomUUID()};const f=await api('course-submit',{courseId:a.course,stageId:id,answer,requestId:pending.requestId});if(!alive(g))return;pending=null;courses[a.course]=f.progress;drafts.delete(dk);const newly=!e.achieved&&f.feedback.achieved;if(newly)wallet=null;renderCorrection(a,id,answer,f.feedback,f.model,newly)}catch(err){if(alive(g))status(err.message)}finally{busy=false;btn.disabled=false;input.readOnly=false}},true);if(e.latest)button(p,'Letzte Korrektur ansehen',()=>renderCorrection(a,id,e.latest.answer,e.latest.feedback,e.latest.model,false))}
+ function renderExercise(a,id){const {c,i,e}=findExercise(a,id);if(!e?.unlocked)return;active=a;setView('exercise',a.label+' · '+e.title);const p=section('Level '+(i+1)+' von 5 · '+e.title,e.goal);add(p,'small',e.achieved?'Bereits bestanden · Wiederholung ohne weitere Münzen':'◉ 5 Münzen beim erstmaligen Bestehen','learnMuted');const steps=add(p,'div','','learnSteps');for(const [j,x] of c.stages.entries()){const q=add(steps,'span',String(j+1));q.dataset.state=!x.unlocked?'locked':x.achieved?'done':j===i?'active':'open';q.title='Level '+(j+1)+' · '+(!x.unlocked?'Gesperrt':x.achieved?'Abgeschlossen':'Verfügbar')}add(p,'blockquote',e.text,'learnSource');add(p,'h3','Dein Auftrag');friendly(add(p,'p'),e.task);if(i===4&&e.attemptCount>0)add(p,'small','Wiederholung nach bereits erhaltener Korrektur – kein neuer unabhängiger Transfernachweis.');const input=add(p,'textarea');input.lang='de';input.spellcheck=false;input.maxLength=4000;input.rows=7;input.placeholder='Formuliere deine eigene Lösung …';const dk=a.course+':'+id;input.value=drafts.get(dk)??e.latest?.answer??'';const counter=add(p,'div','','writingCount');writingCounts.text(counter,input.value);input.oninput=()=>{writingCounts.text(counter,input.value);drafts.set(dk,input.value);pending=null};const btn=button(p,'Antwort einreichen',async()=>{if(busy)return;const answer=input.value.trim();if(answer.length<5){status('Bitte formuliere zuerst deine eigene Lösung.');return}const g=session;busy=true;btn.disabled=true;input.readOnly=true;status('Deine Lösung wird korrigiert …');try{if(!pending||pending.id!==dk||pending.answer!==answer)pending={id:dk,answer,requestId:crypto.randomUUID()};const f=await api('course-submit',{courseId:a.course,stageId:id,answer,requestId:pending.requestId});if(!alive(g))return;pending=null;courses[a.course]=f.progress;drafts.delete(dk);const newly=!e.achieved&&f.feedback.achieved;if(newly)wallet=null;renderCorrection(a,id,answer,f.feedback,f.model,newly)}catch(err){if(alive(g))status(err.message)}finally{busy=false;btn.disabled=false;input.readOnly=false}},true);if(e.latest)button(p,'Letzte Korrektur ansehen',()=>renderCorrection(a,id,e.latest.answer,e.latest.feedback,e.latest.model,false))}
  function renderCorrection(a,id,answer,f,model,newly){
   const {c,i,e}=findExercise(a,id);setView('correction','Korrektur · '+e.title);
   const p=section(f.achieved?'Aufgabe bestanden':'Noch nicht bestanden');p.classList.add('courseResultHero');p.dataset.result=f.achieved?'pass':'retry';
-  const head=add(p,'div','','courseResultHead'),score=add(head,'div');add(score,'strong',f.total+' / 20','courseResultScore');add(score,'small','Punkte · Gymnasium Klasse 10','learnMuted');
-  const outcome=add(head,'div','','courseOutcome');add(outcome,'strong',f.achieved?'✓ Lernziel erreicht':'Überarbeitung nötig');add(outcome,'small',f.achieved?(newly?'◉ +5 Münzen':'Bereits bestanden'):'16/20 und sichere Kernkriterien','learnMuted');
-  const track=add(p,'div','','learnTrack');const bar=add(track,'div','','learnFill');bar.style.width=(f.total*5)+'%';bar.dataset.tone=f.achieved?'good':'focus';
+  const max=courseMax(f),head=add(p,'div','','courseResultHead'),score=add(head,'div');add(score,'strong',f.total+' / '+max,'courseResultScore');add(score,'small',Math.round(100*f.total/max)+' % · '+(max===100?'Gymnasium Klasse '+f.grade+' · Bayern 2.0':'Bisherige Bewertung · Klasse 10'),'learnMuted');
+  const outcome=add(head,'div','','courseOutcome');add(outcome,'strong',f.achieved?'✓ Lernziel erreicht':'Überarbeitung nötig');add(outcome,'small',f.achieved?(newly?'◉ +5 Münzen':'Bereits bestanden'):e.achieved?'Früher bereits bestanden · Münzen bleiben':max===100?'80/100 und sichere Kernanforderungen':'16/20 und sichere Kernkriterien','learnMuted');
+  const track=add(p,'div','','learnTrack');const bar=add(track,'div','','learnFill');bar.style.width=(100*f.total/max)+'%';bar.dataset.tone=f.achieved?'good':'focus';
   const next=c.stages[i].exercises.find(x=>x.unlocked&&!x.achieved&&x.id!==id)||c.stages.slice(i+1).flatMap(x=>x.exercises).find(x=>x.unlocked&&!x.achieved);
   const actions=(host)=>{const row=add(host,'div','','courseResultActions');if(f.achieved&&next)button(row,'Nächste Übung →',()=>renderExercise(a,next.id),true);else if(!f.achieved)button(row,'✎ Antwort überarbeiten →',()=>renderExercise(a,id),true);else button(row,'Zum Lernpfad →',()=>renderCourse(a),true);if(f.achieved)button(row,'Erneut formulieren',()=>renderExercise(a,id));if(!f.achieved||next)button(row,'Zum Lernpfad',()=>renderCourse(a))};
+  if(f.language&&typeof redpen==='function'){const sheet=section('Dein korrigierter Text');redpen({answer,feedback:f,imageId:null},sheet)}
   const feedback=section('Deine Rückmeldung');const notes=add(feedback,'div','','courseFeedbackGrid');
-  const strength=add(notes,'div','','courseFeedbackGood');add(strength,'h3','Das gelingt dir');add(strength,'p',f.strength);
-  const improve=add(notes,'div','','courseFeedbackImprove');add(improve,'h3',f.achieved?'So kannst du dich weiterentwickeln':'Dein Überarbeitungsauftrag');add(improve,'p',f.improvement);
+  const strength=add(notes,'div','','courseFeedbackGood');add(strength,'h3','Das gelingt dir');friendly(add(strength,'p'),f.strength);
+  const improve=add(notes,'div','','courseFeedbackImprove');add(improve,'h3',f.achieved?'So kannst du dich weiterentwickeln':'Dein Überarbeitungsauftrag');friendly(add(improve,'p'),f.improvement);
   actions(feedback);
   const detail=section('Bewertung im Überblick','Tippe auf ein Kriterium, um die Begründung zu lesen.');const list=add(detail,'div','','courseCriteria');
-  for(const x of f.criteria){const d=add(list,'details','','courseCriterion');const sum=add(d,'summary');add(sum,'span',x.label,'courseCriterionLabel');const track=add(sum,'span','','courseCriterionTrack');for(let n=1;n<=4;n++){const q=add(track,'span');q.dataset.filled=n<=x.points?'yes':'no';q.dataset.tone=x.points>=3?'good':'focus'}add(sum,'strong',x.points+'/4','courseCriterionPoints');add(sum,'span','⌄','courseCriterionChevron');const body=add(d,'div','','courseCriterionBody');add(body,'p',x.reason);if(x.quote)add(body,'blockquote',x.quote)}
-  const ex=section('Weiterlernen');add(ex,'p',f.next_step);if(f.achieved){const d=add(ex,'details');add(d,'summary','Mögliche Alternativfassung');add(d,'blockquote',f.example,'learnSource');add(d,'p',f.why_example)}
+  for(const x of f.criteria){
+   const d=add(list,'details','','courseCriterion'),sum=add(d,'summary'),label=max===100&&!isAdmin()?(window.coachCompetencyUI?.label(x.id)||x.label):x.label;
+   add(sum,'span',label,'courseCriterionLabel');
+   const track=add(sum,'span','','courseCriterionTrack');
+   const points=x.points,limit=max===100?100:4;
+   if(Number.isInteger(points)){for(let n=1;n<=4;n++){const q=add(track,'span');q.dataset.filled=n<=Math.floor(4*points/limit)?'yes':'no';q.dataset.tone=points/limit>=.75?'good':'focus'}}
+   add(sum,'strong',points===null?'–':points+'/'+limit,'courseCriterionPoints');add(sum,'span','⌄','courseCriterionChevron');
+   const body=add(d,'div','','courseCriterionBody');
+   if(x.core)add(body,'small','Kernanforderung','learnMuted');
+   if(points===null)add(body,'small',x.status==='nicht_gefordert'?'Nicht Teil der Aufgabe':'Nicht sicher bewertbar','learnMuted');
+   if(max===100&&window.coachCompetencyUI?.skills[x.id]){const k=window.coachCompetencyUI.skills[x.id];window.coachCompetencyUI.info(body,k[0],k[1],k[2])}
+   friendly(add(body,'p'),x.reason);if(x.quote)add(body,'blockquote',x.quote)
+  }
+  const ex=section('Weiterlernen');friendly(add(ex,'p'),f.next_step);if(f.achieved&&f.example){const d=add(ex,'details');add(d,'summary','Mögliche Alternativfassung');add(d,'blockquote',f.example,'learnSource');add(d,'p',f.why_example)}
   const original=add(ex,'details','','courseOriginal');add(original,'summary','Meine eingereichte Antwort');add(original,'blockquote',answer,'learnSource');if(isAdmin())add(ex,'small','Modell: '+model,'learnMuted');
   actions(root);
  }
@@ -180,7 +208,7 @@
   if(busy||!canLearn())return;home=which;const g=session;busy=true;setView(which,({abilities:'Mein Fähigkeitsstand',camp:'Trainingslager',shop:'Münzshop'})[which]);add(root,'p','Wird geladen …');const errors=[];
   try{
    if(which==='abilities'){nativeProfile=await api('competency-profile');if(alive(g))renderAbilities()}
-   else if(which==='camp'){const jobs=await Promise.allSettled([fetchProfile(),api('courses-progress'),api('rewards')]);if(!alive(g))return;if(jobs[0].status==='fulfilled')profile=jobs[0].value;else errors.push(jobs[0].reason.message);if(jobs[1].status==='fulfilled')courses=jobs[1].value.courses||{};else errors.push(jobs[1].reason.message);if(jobs[2].status==='fulfilled')wallet=jobs[2].value;else{wallet=null;errors.push(jobs[2].reason.message)}renderCamp()}
+   else if(which==='camp'){const jobs=await Promise.allSettled([api('courses-progress'),api('rewards')]);if(!alive(g))return;if(jobs[0].status==='fulfilled'){campInfo=jobs[0].value;courses=campInfo.courses||{};if(campInfo.warning)errors.push(campInfo.warning)}else errors.push(jobs[0].reason.message);if(jobs[1].status==='fulfilled')wallet=jobs[1].value;else{wallet=null;errors.push(jobs[1].reason.message)}renderCamp()}
    else {wallet=await api('rewards');if(alive(g))renderShop()}
    if(alive(g)&&errors.length)status(errors.join(' · '))
   }catch(e){if(alive(g)){root.replaceChildren();add(root,'p',e.message);button(root,'Erneut versuchen',()=>load(which))}}finally{busy=false}
@@ -216,10 +244,10 @@
   });
   return diagnosisQueue;
  }
- function open(which){if(!canLearn()||busy)return;session++;nativeProfile=null;profile=null;courses={};wallet=null;pending=null;drafts.clear();dialog.showModal();load(which)}
+ function open(which){if(!canLearn()||busy)return;session++;campInfo=null;nativeProfile=null;profile=null;courses={};wallet=null;pending=null;drafts.clear();dialog.showModal();load(which)}
  $('learningOpen').onclick=()=>open('abilities');$('campOpen').onclick=()=>open('camp');$('shopOpen').onclick=()=>open('shop');
  window.addEventListener('coach:writing-saved',e=>{if(!/^(?:[0-9]|1[0-3])-[0-2]$/.test(e.detail?.key||''))return;if(e.detail.alreadyAssessed){window.dispatchEvent(new Event('coach:diagnosis-saved'));return}queueDiagnosis(e.detail.key,true)});
  $('learningBack').onclick=()=>{if(busy)return;if(view==='ability'){if(home==='camp')load('camp');else renderAbilities()}else if(view==='course')load('camp');else if(view==='exercise'||view==='correction')renderCourse(active);else load(home)};
  window.addEventListener('coach:adaptive-needs-diagnosis',async()=>{if(isAdmin()||!canLearn()||!token)return;const auth=token;try{const p=await api('student-abilities');if(auth===token)for(const item of [...(p.pending||[]),...(p.pendingTransfer||[])])queueDiagnosis(item.key,false,!!item.firstOnly)}catch{}});
- $('learningClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{session++;root.replaceChildren();nativeProfile=null;profile=null;courses={};wallet=null;pending=null;drafts.clear()});
+ $('learningClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{session++;root.replaceChildren();campInfo=null;nativeProfile=null;profile=null;courses={};wallet=null;pending=null;drafts.clear()});
 })();
