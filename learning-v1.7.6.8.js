@@ -88,11 +88,12 @@
    for(const a of h.goals){
     const d=add(goals,'details','','personalGoalHistory'),sum=add(d,'summary'),left=add(sum,'span');add(left,'strong',a.label);add(left,'small',a.goal,'learnMuted');const tag=add(sum,'span',transferLabels[a.status]||a.status,'personalTransferStatus');tag.dataset.state=a.status;
     add(d,'p',a.passedCount+' bestandene individuelle Aufgaben · Letzte Stufe: '+a.lastStage);
-    if(a.status==='confirmed')add(d,'p','In zwei neuen eigenständigen Texten zeigte sich eine Verbesserung. Das ist ein Lernhinweis, kein endgültiger Nachweis.','learnMuted');
+    if(a.status==='confirmed')add(d,'p',a.planVersion==='2.0.0'?'Du hast das Gelernte bei zwei neuen Schreibthemen ohne bekannte App-Hilfe gezeigt. Das ist ein Lernhinweis, kein endgültiger Nachweis.':'In zwei neuen eigenständigen Texten zeigte sich eine Verbesserung. Das ist ein Lernhinweis, kein endgültiger Nachweis.','learnMuted');
     else if(a.status==='awaiting')add(d,'p','Die Transferübung ist bestanden. Jetzt zählt die Anwendung in neuen regulären Schreibaufgaben.','learnMuted');
     else add(d,'p','Nächste Übungsstufe: '+a.nextStage,'learnMuted');
+    if(a.planVersion==='2.0.0'&&a.passDay){const n=add(d,'p','Selbst angewendet: '+a.transferProgress+' von '+a.transferRequired+' verschiedenen Schreibthemen');const bar=add(d,'progress');bar.max=a.transferRequired;bar.value=a.transferProgress;bar.setAttribute('aria-label','Nachweis in neuen Schreibthemen');if(a.status==='repeat')add(d,'p','Bei mehreren neuen Aufgaben war das noch schwierig. Deshalb übst du diese Fähigkeit noch einmal. Deine Münzen bleiben erhalten.','learnMuted');if(a.transferProgress<2)add(d,'small','Es zählen erste Texte ohne bekannte App-Hilfe und mindestens 75 %. Mehrere Aufgaben zum selben Thema zählen nur einmal.','learnMuted')}
     if(a.passDay){const observations=add(d,'div','','personalObservations');add(observations,'h4','Anwendung im regulären Schreiben');if(!a.observations.length)add(observations,'p','Noch keine passenden neuen Erstfassungen ausgewertet.','learnMuted');
-     for(const x of a.observations){const r=add(observations,'div','','personalObservation');add(r,'strong',x.topic+' · '+dateLabel(x.at));const q=add(r,'span',x.outcome==='clear'?'Sicher angewendet':x.outcome==='weak'?'Weiterer Übungsbedarf':'Nicht eindeutig','personalTransferStatus');q.dataset.state=x.outcome==='clear'?'confirmed':x.outcome==='weak'?'repeat':'awaiting';add(r,'p',x.reason);if(x.quote)add(r,'blockquote',x.quote)}
+     for(const x of a.observations){const r=add(observations,'div','','personalObservation');add(r,'strong',x.topic+' · '+dateLabel(x.at)+(a.planVersion==='2.0.0'?' · '+x.points+' %':''));const q=add(r,'span',x.outcome==='clear'?'Sicher angewendet':x.outcome==='weak'?'Weiterer Übungsbedarf':'Nicht eindeutig','personalTransferStatus');q.dataset.state=x.outcome==='clear'?'confirmed':x.outcome==='weak'?'repeat':'awaiting';add(r,'p',x.reason);if(x.quote)add(r,'blockquote',x.quote)}
     }
    }
    const list=section('Bisherige Tagesaufgaben');
@@ -101,7 +102,7 @@
     const d=add(list,'details','','personalGoalHistory'),sum=add(d,'summary'),left=add(sum,'span');add(left,'strong',x.title);add(left,'small',x.day+' · '+x.stage+' · '+x.label,'learnMuted');
     const tag=add(sum,'span',({passed:'✓ Bestanden · 10 Münzen',attempted:'Nicht bestanden',expired:'Verfallen',open:'Heute offen'})[x.status],'personalTransferStatus');tag.dataset.state=x.status==='passed'?'confirmed':x.status==='attempted'?'repeat':'awaiting';
     add(d,'h4',x.topic);add(d,'blockquote',x.material);add(d,'p',x.task);
-    for(const [i,a] of x.attempts.entries()){const f=a.feedback,k=add(d,'details','','personalHistoryAttempt');add(k,'summary','Versuch '+(i+1)+' · '+f.total+'/'+f.max+' Punkte');add(k,'p',a.answer);add(k,'strong','Rückmeldung');add(k,'p',f.strength);if(!f.achieved)add(k,'p',f.improvement);for(const c of f.criteria||[])add(k,'p',c.label+' · '+c.points+'/'+c.max+': '+c.reason)}
+    for(const [i,a] of x.attempts.entries()){const f=a.feedback,k=add(d,'details','','personalHistoryAttempt');add(k,'summary','Versuch '+(i+1)+' · '+f.total+'/'+f.max+' Punkte');add(k,'p',a.answer);if(f.helpUsed===true)add(k,'small','Mit App-Denkhilfe bearbeitet.','learnMuted');add(k,'strong','Rückmeldung');add(k,'p',f.strength);if(!f.achieved)add(k,'p',f.improvement);for(const c of f.criteria||[])add(k,'p',c.label+' · '+c.points+'/'+c.max+': '+c.reason)}
    }
    if(offset>0)button(list,'← Neuere Aufgaben',()=>openPersonalHistory(Math.max(0,offset-30)));
    if(h.nextOffset!==null)button(list,'Ältere Aufgaben →',()=>openPersonalHistory(h.nextOffset));
