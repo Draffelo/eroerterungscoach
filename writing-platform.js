@@ -12,8 +12,8 @@
   m.value=activeModule;m.hidden=m.options.length<2;
   m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
-  document.querySelector('.brand h1').textContent=writingModules[activeModule].interfaceTitle;
-  $('moduleCaption').textContent='SchreibCoach · '+(isReport()?'Schreiben wie ein Reporter':'Argumentieren und erörtern')+' · 1.9';
+  document.querySelector('.brand h1').textContent='SchreibCoach';document.title='SchreibCoach';
+  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.9.1';
   document.body.classList.toggle('reporter',isReport());
   if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
   if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
@@ -22,10 +22,30 @@
   $('campOpen').hidden=false;$('campOpen').onclick=camp;
   $('adaptiveOpen').hidden=false;$('adaptiveOpen').textContent='Deine nächste Mission';$('adaptiveOpen').onclick=adaptive;
   $('pilotOpen').hidden=!isAdmin();$('pilotOpen').textContent='Berichtswerkstatt';$('pilotOpen').onclick=lab;
-  const details=node($('dailyPlan').parentElement,'details');details.className='modTerms';node(details,'summary','Was heißt das?');
-  node(details,'p','Eine Beobachtung ist etwas, das jemand gesehen oder gehört hat. Eine Vermutung ist eine mögliche Erklärung. Weißt du etwas nicht sicher, darfst du es offenlassen.');
+  taskTerms(guideFor(day,part)[0]);
   if(writingProfile.startsOn&&writingProfile.startsOn>new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Berlin'}))$('status').textContent='Dein Training beginnt am '+writingProfile.startsOn+'.';
  }
+ const reportTerms=[
+  {match:/beobacht|gesehen|gehört/i,title:'Beobachtung',explain:'Etwas, das jemand selbst gesehen oder gehört hat.',example:'„Auf dem Boden lag ein Rucksack.“'},
+  {match:/vermut|ursach|warum|unbekannt|unsicher|sicher|fakt|tatsach|erfind/i,title:'Vermutung',explain:'Eine mögliche Erklärung. Du weißt aber nicht sicher, ob sie stimmt.',example:'„Vielleicht war der Boden nass.“'},
+  {match:/sachlich|wertend|wertung|gefüh|neutral/i,title:'Sachlich',explain:'Du schreibst, was passiert ist, ohne deine persönliche Meinung dazuzuschreiben.',example:'„Das Glas zerbrach.“'},
+  {match:/chronolog|reihenfolge|ablauf|zeitlich|hergang/i,title:'Zeitliche Reihenfolge',explain:'Du ordnest die Ereignisse so, wie sie nacheinander passiert sind.',example:'Zuerst klingelte es. Danach öffnete jemand die Tür.'},
+  {match:/w-frag|wer\?|wann\?|wo\?|welche.*information/i,title:'W-Fragen',explain:'Fragen, die dir helfen, die wichtigen Informationen zu finden: Wer? Was? Wann? Wo? Wie? Warum? Welche Folgen?',example:'„Wann geschah es?“ Wenn du es nicht weißt, erfindest du keine Antwort.'},
+  {match:/präteritum|zeitform|vergangenheit/i,title:'Präteritum',explain:'Eine Vergangenheitsform, die du oft in Berichten benutzt.',example:'Aus „sie läuft“ wird „sie lief“.'},
+  {match:/zeuge|zeugenaussag|aussage|quelle/i,title:'Zeugenaussage',explain:'Das, was eine Person über ein Ereignis berichtet. Nicht alles davon muss sicher stimmen.',example:'„Laut einer Zeugin war das Tor offen.“'},
+  {match:/einleitung|hauptteil|schluss|gliederung|aufbau/i,title:'Aufbau eines Berichts',explain:'Die Einleitung nennt das Ereignis. Im Hauptteil beschreibst du den Ablauf. Am Ende stehen die Folgen.',example:'Erst das Ereignis nennen, dann erklären, was geschah, und schließlich sagen, wie es ausging.'}
+ ];
+ function taskTerms(prompt){
+  const b=$('taskTermsToggle'),panel=$('taskTermsPanel');if(!b||!panel)return;
+  panel.replaceChildren();panel.hidden=true;b.setAttribute('aria-expanded','false');
+  b.hidden=!isReport();
+  if(b.hidden)return;
+  const matches=reportTerms.filter(t=>t.match.test(prompt));
+  const terms=matches.length?matches:[reportTerms[0],reportTerms[1],reportTerms[2]];
+  for(const t of terms){const p=node(panel,'p');node(p,'strong',t.title+': ');p.append(document.createTextNode(t.explain+' Beispiel: '+t.example))}
+  b.onclick=()=>{panel.hidden=!panel.hidden;b.setAttribute('aria-expanded',String(!panel.hidden))};
+ }
+
  function profileFields(panel,profile,grade){
   const checks=Object.entries(names).map(([v,name])=>{const l=node(panel,'label',name);const c=node(l,'input');c.type='checkbox';c.checked=profile.modules.includes(v);return [v,c]});
   const def=select(panel,'Standardmodul',Object.entries(names));def.value=profile.defaultModule;
@@ -61,7 +81,7 @@
   if(f.exercise)exercise(f.exercise);else node(body,'p','Schreibe zuerst an deinen regulären Missionen weiter. Eine persönliche Aufgabe erscheint, wenn sich bei zwei verschiedenen Ereignissen derselbe Übungsbedarf zeigt und ein neuer Fall verfügbar ist.');
  }
  function exercise(t){
-  page(t.topic);node(body,'h3',t.title);node(body,'p',t.prompt);for(const m of t.materials)node(body,'blockquote',m);if(t.event==='e09')sketch(body);
+  page(t.topic);node(body,'h3',t.title);renderTaskPrompt(node(body,'div'),t.prompt);for(const m of t.materials)node(body,'blockquote',m);if(t.event==='e09')sketch(body);
   const a=node(node(body,'label','Deine Antwort'),'textarea');a.maxLength=6000;const out=node(body,'div');
   button(body,'Rückmeldung holen',async()=>{const f=await request('submit',{taskId:t.id,answer:a.value,mode:'text'});out.replaceChildren();node(out,'h3',f.qualityScore===null?'Noch offen':f.qualityScore+' / 100');node(out,'p',f.strength);if(f.improve)node(out,'p',f.improve);for(const r of f.competencyRatings)node(out,'p',r.label+' · '+r.reason)});
   button(body,'Kleiner Tipp',async()=>{const f=await accountApi('/help',{taskId:t.id});node(out,'p',f.hint)});
@@ -90,7 +110,7 @@
   const fig=node(parent,'figure');fig.className='reportSketch';fig.setAttribute('role','img');fig.setAttribute('aria-label','Lageplan. Von links nach rechts: Anlaufbahn, Sandgrube, Bank neben der Grube.');
   for(const name of ['Anlaufbahn','Sandgrube','Bank'])node(fig,'span',name);
  }
- window.writingUI={activate,profileFields,sketch};
+ window.writingUI={activate,profileFields,sketch,taskTerms};
  const resume=sessionStorage.getItem('writingCoachSwitch');sessionStorage.removeItem('writingCoachSwitch');
  if(resume)(async()=>{try{const info=JSON.parse(resume);if(!Object.hasOwn(names,info.module))return;url=apiBase+'/m/'+info.module;const f=await accountApi('/account/resume',{},info.token);await enterWritingSession({...f,token:info.token});}catch(e){url=apiBase;$('loginError').textContent=e.message}})();
 })();
