@@ -177,9 +177,9 @@
  }
  for(const kind of ['work','ink']){
   const b=$(kind+'PlanToggle'),panel=$(kind+'PlanPanel'),host=$(kind+'Dialog');
-  b.onclick=()=>{if(activeMode==='photo'||!account)return;const open=panel.hidden;if(open)regularPlan(panel,kind);panel.hidden=!open;b.setAttribute('aria-expanded',String(open));if(kind==='work')layoutWork(true);else applyInkZoom(true)};
+  b.onclick=()=>{if(activeMode==='photo'&&!(kind==='work'&&workView==='revision')||!account)return;const open=panel.hidden;if(open)regularPlan(panel,kind);panel.hidden=!open;b.setAttribute('aria-expanded',String(open));if(kind==='work')layoutWork(true);else applyInkZoom(true)};
   const reset=()=>{panel.hidden=true;panel.replaceChildren();b.hidden=activeMode==='photo';b.setAttribute('aria-expanded','false')};
   host.addEventListener('close',reset);
-  const observer=new MutationObserver(()=>{if(host.open){b.hidden=activeMode==='photo';if(b.hidden){panel.hidden=true;b.setAttribute('aria-expanded','false')}}else reset()});observer.observe(host,{attributes:true,attributeFilter:['open']});
+  const observer=new MutationObserver(()=>{if(host.open){b.hidden=kind==='work'?!['edit','revision'].includes(workView)||activeMode==='photo'&&workView!=='revision':activeMode==='photo';if(b.hidden){panel.hidden=true;b.setAttribute('aria-expanded','false')}}else reset()});observer.observe(host,{attributes:true,attributeFilter:['open']});
  }
 })();

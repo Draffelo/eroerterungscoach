@@ -13,7 +13,7 @@
   m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
   document.querySelector('.brand h1').textContent='SchreibCoach';document.title='SchreibCoach';
-  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.9.1';
+  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.9.2';
   document.body.classList.toggle('reporter',isReport());
   if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
   if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
@@ -110,7 +110,9 @@
   const fig=node(parent,'figure');fig.className='reportSketch';fig.setAttribute('role','img');fig.setAttribute('aria-label','Lageplan. Von links nach rechts: Anlaufbahn, Sandgrube, Bank neben der Grube.');
   for(const name of ['Anlaufbahn','Sandgrube','Bank'])node(fig,'span',name);
  }
- window.writingUI={activate,profileFields,sketch,taskTerms};
+ function skillLabel(id){const labels=['Für wen schreibe ich?','Wichtiges finden','Bei den Fakten bleiben','Die richtige Reihenfolge','Den Bericht aufbauen','Sachlich schreiben','Sagen, wer etwas sah','Sätze klar verbinden','Richtig schreiben','Den Text verbessern'];return /^BER-K(?:0[1-9]|10)$/.test(id||'')?labels[Number(id.slice(-2))-1]:null}
+ function helpPresets(){const labels=isReport()?['Ich verstehe die Frage nicht.','Wie fange ich an?','Was soll ich als Nächstes tun?']:['Mir fällt kein weiteres Argument ein.','Ich verstehe die Aufgabe nicht.','Sind meine Argumente zu ähnlich?'];$('helpPresets').querySelectorAll('button').forEach((b,i)=>{b.dataset.q=labels[i];b.textContent=labels[i]})}
+ window.writingUI={activate,profileFields,sketch,taskTerms,skillLabel,helpPresets};
  const resume=sessionStorage.getItem('writingCoachSwitch');sessionStorage.removeItem('writingCoachSwitch');
  if(resume)(async()=>{try{const info=JSON.parse(resume);if(!Object.hasOwn(names,info.module))return;url=apiBase+'/m/'+info.module;const f=await accountApi('/account/resume',{},info.token);await enterWritingSession({...f,token:info.token});}catch(e){url=apiBase;$('loginError').textContent=e.message}})();
 })();
