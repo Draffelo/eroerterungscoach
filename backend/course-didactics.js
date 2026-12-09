@@ -3,7 +3,7 @@ import {buildDidacticContext,KB_VERSION} from './didactics.js';
 import {ASSESSMENT_VERSION} from './didactic-assessment.js';
 export const COURSE_ASSESSMENT='bayern-course-v1';
 export const courseSkills={
- 'argument-v1':['K03','K02','K01'],'evidence-v1':['K04','K12'],'starts-v1':['K10'],'words-v1':['K10'],'transitions-v1':['K09'],'structure-v1':['K08'],'judgment-v1':['K06','K07','K05'],'accuracy-v1':['K11']
+ 'argument-v1':['K03','K01'],'evidence-v1':['K04','K12'],'starts-v1':['K10'],'words-v1':['K10'],'transitions-v1':['K09'],'structure-v1':['K08'],'judgment-v1':['K06','K07','K05'],'accuracy-v1':['K11']
 };
 const primary={'argument-v1':'K03','evidence-v1':'K04','starts-v1':'K10','words-v1':'K10','transitions-v1':'K09','structure-v1':'K08','judgment-v1':'K06','accuracy-v1':'K11'};
 const dimensionIds={claim:'K01',reasoning:'K03',example:'K04',conclusion:'K07',judgment:'K06',source:'K12',relevance:'K01',organization:'K08',counter:'K05',rule:'K11',accuracy:'K11',precision:'K10',variation:'K10',flow:'K09',relation:'K09',reference:'K09',cohesion:'K09',argument:'K03'};
