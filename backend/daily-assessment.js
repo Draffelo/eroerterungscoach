@@ -90,13 +90,16 @@ export function dailyWeights(task){
  const weights=Object.fromEntries(language.map(id=>[id,id==='K10'?20:10]));
  return {...split(content,100-Object.values(weights).reduce((a,b)=>a+b,0)),...weights};
 }
+export function buildDailyContext(docs,task,grade,{image=false}={}){
+ const tags=[...task.task_tags,...(image?['handschrift']:[])];
+ return {...buildDidacticContext(docs,{grade,competencyIds:task.competency_ids,taskTags:tags,purpose:'assessment'}),task,weights:dailyWeights(task),assessment_version:ASSESSMENT_VERSION};
+}
 export async function assessDaily(p,user,env,reply,chooseModel,params,modelCall){
  let task;try{task=resolveDailyTask(p)}catch(e){return reply({error:e.message},400)}
  const profile=user.role==='admin'?null:await env.COACH_DB.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(user.id).first();
  const grade=profile?.grade??10;
  const docs=await loadKnowledge(env.COACH_DB);
- const tags=[...task.task_tags,...(p.image?['handschrift']:[])];
- const context={...buildDidacticContext(docs,{grade,competencyIds:task.competency_ids,taskTags:tags,purpose:'assessment'}),task,weights:dailyWeights(task),assessment_version:ASSESSMENT_VERSION};
+ const context=buildDailyContext(docs,task,grade,{image:!!p.image});
  const route=chooseModel('/coach',{...p,extended:true},env);
  // Explicit central admin choices remain authoritative; Sol is the default for new assessments.
  if(!p.models?.[route.category])route.model='gpt-6.2-sol';
