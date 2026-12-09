@@ -53,10 +53,10 @@ export function nativeFixture(docs,grade=10){
  });
  return {grade,knowledgeVersion:KB_VERSION,assessmentVersion:ASSESSMENT_VERSION,competencies,firstDraftTasks:3,submittedTasks:3,legacyFirstKeys:[]};
 }
-export async function nativeSource(db,source,fixtureGrade=10){
+export async function nativeSource(db,source,fixtureGrade=10,ownId=null){
  const docs=await loadKnowledge(db);
  if(source==='fixture'){if(!gradeOk(fixtureGrade))throw Error('Ungültige Klassenstufe.');return {profile:nativeFixture(docs,fixtureGrade),history:[],docs}}
- const target=await db.prepare("SELECT id FROM coach_users WHERE username='lotta' AND role='student'").first();
+ const target=ownId?{id:ownId}:await db.prepare("SELECT id FROM coach_users WHERE username='lotta' AND role='student'").first();
  if(!target)return null;
  const profile=await loadCompetencyProfile(db,target.id);
  if(profile.gradeSource==='default')throw Error('Bitte zuerst die Klassenstufe im Schülerprofil speichern.');
