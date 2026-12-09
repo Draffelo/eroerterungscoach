@@ -1,4 +1,4 @@
-import {isSpacingOnly} from './correction-normalization.js';
+import {isSpacingOnly,normalizeCorrection} from './correction-normalization.js';
 // Expert coaching is deliberately distinct from the local red-pen correction.
 export const EXPERT_FORMAT='coaching-v2';
 export const expertSchema={type:'object',additionalProperties:false,properties:{explanations:{type:'array',items:{type:'object',additionalProperties:false,properties:{aspect:{type:'string',enum:['Argumentationslogik','Begründungstiefe','Beispiele und Belege','Gewichtung','Aufbau','Gedankliche Präzision','Textzusammenhang']},original:{type:'string'},hint:{type:'string'},example:{type:'string',enum:['']},reason:{type:'string'}},required:['aspect','original','hint','example','reason']}},nextQuestion:{type:'string'}},required:['explanations','nextQuestion']};
@@ -20,15 +20,17 @@ export function validateExpertCoaching(v,answer){
 export function languageReviewTips(feedback,answer){
  const edits=Array.isArray(feedback?.language?.edits)?feedback.language.edits:[];
  const types=new Set();
- for(const x of edits.slice(0,100)){
-  if(!x||!['R','K','A'].includes(x.kind)||!text(x.original,1000)||!answer.includes(x.original)||typeof x.replacement!=='string'||isSpacingOnly(x.original,x.replacement))continue;
-  if(x.kind==='R')types.add('R');else if(x.kind==='K')types.add('K');else if(typeof x.reason==='string'&&/^Grammatikfehler:/i.test(x.reason))types.add('G');else types.add('A');
+ for(const raw of edits.slice(0,100)){
+  const x=normalizeCorrection(raw);
+  if(!x||!text(x.original,1000)||!answer.includes(x.original)||typeof x.replacement!=='string'||isSpacingOnly(x.original,x.replacement))continue;
+  types.add(x.kind);
  }
  const tips=[];
  if(types.has('R'))tips.push('Lies deinen Text am Ende noch einmal langsam und gezielt auf Rechtschreibfehler durch.');
- if(types.has('K'))tips.push('Kontrolliere in einem eigenen Lesedurchgang die Satzzeichen, besonders die Kommas.');
+ if(types.has('Z'))tips.push('Kontrolliere in einem eigenen Lesedurchgang die Satzzeichen, besonders die Kommas.');
  if(types.has('G'))tips.push('Prüfe beim abschließenden Lesen, ob Satzbau und Wortformen grammatisch zusammenpassen.');
- if(types.has('A'))tips.push('Achte beim Überarbeiten auf präzise, sachlich passende Ausdrücke und vermeide unnötige Wiederholungen.');
+ if(types.has('A'))tips.push('Achte beim Überarbeiten auf präzise, sachlich passende Ausdrücke.');
+ if(types.has('W'))tips.push('Prüfe, ob sich störende Wortwiederholungen vermeiden lassen, ohne wichtige Fachbegriffe zu ersetzen.');
  return tips;
 }
 export function cachedExpertCoaching(v,answer,feedback){
