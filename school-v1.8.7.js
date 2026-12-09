@@ -173,7 +173,7 @@
   const t=add(panel,'textarea');t.maxLength=10000;t.value=data[k]?.planNotes||'';t.placeholder='Gliederung, Stichpunkte und eigene Ideen …';t.lang='de';t.setAttribute('aria-label','Schreibplan zum Thema');
   t.oninput=()=>{if(account?.id!==who||day!==d||part!==p)return;entry(k).planNotes=t.value;save()};
   window.coachPlans.mount(panel,t,isReport());note(panel,'Deine Notizen werden zum Thema im Nutzerkonto gespeichert.');
-  for(let i=0;i<=d;i++){if(lessons[i][1]!==topic)continue;for(let j=0;j<3;j++){if(i===d&&j>=p)break;const e=data[i+'-'+j],a=e?.attempts?.at(-1),v=a?.answer||e?.answer;if(!v?.trim())continue;const item=add(panel,'details');add(item,'summary','Tag '+(i+1)+' · Aufgabe '+(j+1)+(planning[i][j]?' · Schreibplan / Stichpunkte':''));note(item,guideFor(i,j)[0]);add(item,'p',v);button(item,'In meine Notizen übernehmen',()=>{if(t.value.length+v.length+2>t.maxLength)return;t.value+=(t.value?'\n\n':'')+v;t.dispatchEvent(new Event('input'))})}}
+  note(panel,'Frühere Antworten findest du beim jeweiligen Trainingstag und der passenden Aufgabe.');
  }
  for(const kind of ['work','ink']){
   const b=$(kind+'PlanToggle'),panel=$(kind+'PlanPanel'),host=$(kind+'Dialog');
