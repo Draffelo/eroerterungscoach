@@ -14,7 +14,7 @@
  {id:'accuracy',course:'accuracy-v1',label:'Sprachrichtigkeit',desc:'Grammatik, Rechtschreibung, Zeichensetzung',criteria:['accuracy']}
  ];
  const canLearn=()=>isAdmin()||(account?.role==='student'&&account.username==='lotta');
- let profile=null,courses={},wallet=null,view='',home='',active=null,session=0,busy=false,pending=null,drafts=new Map(),diagnosisQueue=Promise.resolve(),pendingKeys=new Set(),dirtyKeys=new Set(),lastDiagnosisStart=0,diagnosisError='';
+ let nativeProfile=null,profile=null,courses={},wallet=null,view='',home='',active=null,session=0,busy=false,pending=null,drafts=new Map(),diagnosisQueue=Promise.resolve(),pendingKeys=new Set(),dirtyKeys=new Set(),lastDiagnosisStart=0,diagnosisError='';
  const alive=g=>g===session&&dialog.open;
  async function api(path,p={}){if(!canLearn()||!token)throw Error('Bitte mit einem freigegebenen Konto anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(p),signal:AbortSignal.timeout(145000)});let f;try{f=await r.json()}catch{throw Error('Serverantwort ungültig.')}if(!r.ok){const e=Error(f.error||'Anfrage fehlgeschlagen.');e.status=r.status;throw e}return f}
  const section=(title,desc)=>{const p=add(root,'div','','learnPanel');add(p,'h2',title);if(desc)add(p,'p',desc,'learnMuted');return p};
@@ -40,11 +40,10 @@
 
  function renderAbilities(){
   setView('abilities','Mein Fähigkeitsstand');
-  const p=section('Meine Schreibfähigkeiten',profile?.admin?'Admin-Test · Mittelstufe':'');
-  if(!profile){add(p,'p','Noch keine Fähigkeitsdaten verfügbar.');button(p,'Erneut laden',()=>load('abilities'));return}
-  if(!profile.admin&&profile.pending?.length){const count=profile.pending.length;add(p,'p',diagnosisError?'Aktualisierung noch nicht vollständig. Beim nächsten Öffnen erneut versuchen.':count+' '+(count===1?'Aufgabe wird':'Aufgaben werden')+' automatisch ausgewertet …','learnMuted')}
-  const graph=add(p,'div','','vasList');for(const a of areas)vas(graph,a);
-  button(p,'Zum Trainingslager',()=>load('camp'),true);button(p,isAdmin()?'Lottas individuelle Lernentwicklung →':'Meine individuelle Lernentwicklung →',()=>openPersonalHistory())
+  if(!nativeProfile){const p=section('Meine Schreibfähigkeiten');add(p,'p','Noch keine Fähigkeitsdaten verfügbar.');button(p,'Erneut laden',()=>load('abilities'));return}
+  window.coachCompetencyUI.render(root,nativeProfile,{admin:isAdmin()});
+  const actions=section('Weiter üben');button(actions,'Zum Trainingslager',()=>load('camp'),true);button(actions,isAdmin()?'Lottas individuelle Übungen →':'Meine individuellen Übungen →',()=>openPersonalHistory());
+  if(isAdmin())add(actions,'p','Hier siehst du deine eigenen regulären Testaufgaben. Schülerprofile findest du in der Nutzerverwaltung.','learnMuted');
  }
  function dateLabel(at,full=false){const d=new Date(at||'');if(!Number.isFinite(d.getTime()))return '';return new Intl.DateTimeFormat('de-DE',full?{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}:{day:'2-digit',month:'2-digit'}).format(d)}
  function historyChart(p,history){
@@ -179,7 +178,7 @@
  async function load(which){
   if(busy||!canLearn())return;home=which;const g=session;busy=true;setView(which,({abilities:'Mein Fähigkeitsstand',camp:'Trainingslager',shop:'Münzshop'})[which]);add(root,'p','Wird geladen …');const errors=[];
   try{
-   if(which==='abilities'){diagnosisError='';profile=await fetchProfile();if(alive(g)){renderAbilities();if(!isAdmin())for(const item of [...(profile.pending||[]),...(profile.pendingTransfer||[])])queueDiagnosis(item.key,false,!!item.firstOnly)}}
+   if(which==='abilities'){nativeProfile=await api('competency-profile');if(alive(g))renderAbilities()}
    else if(which==='camp'){const jobs=await Promise.allSettled([fetchProfile(),api('courses-progress'),api('rewards')]);if(!alive(g))return;if(jobs[0].status==='fulfilled')profile=jobs[0].value;else errors.push(jobs[0].reason.message);if(jobs[1].status==='fulfilled')courses=jobs[1].value.courses||{};else errors.push(jobs[1].reason.message);if(jobs[2].status==='fulfilled')wallet=jobs[2].value;else{wallet=null;errors.push(jobs[2].reason.message)}renderCamp()}
    else {wallet=await api('rewards');if(alive(g))renderShop()}
    if(alive(g)&&errors.length)status(errors.join(' · '))
@@ -211,15 +210,15 @@
    finally{pendingKeys.delete(job);dirtyKeys.delete(job)}
    if(current()){
     const g=session;
-    try{const updated=await fetchProfile();if(alive(g)&&current()){profile=updated;const top=$('learningBody').scrollTop;renderAbilities();$('learningBody').scrollTop=top}}catch(e){if(alive(g)&&current())status('Aktualisierung noch offen. Beim nächsten Öffnen erneut versuchen.')}
+    try{const updated=await api('competency-profile');if(alive(g)&&current()){nativeProfile=updated;const top=$('learningBody').scrollTop;renderAbilities();$('learningBody').scrollTop=top}}catch(e){if(alive(g)&&current())status('Aktualisierung noch offen. Beim nächsten Öffnen erneut versuchen.')}
    }
   });
   return diagnosisQueue;
  }
- function open(which){if(!canLearn()||busy)return;session++;profile=null;courses={};wallet=null;pending=null;drafts.clear();dialog.showModal();load(which)}
+ function open(which){if(!canLearn()||busy)return;session++;nativeProfile=null;profile=null;courses={};wallet=null;pending=null;drafts.clear();dialog.showModal();load(which)}
  $('learningOpen').onclick=()=>open('abilities');$('campOpen').onclick=()=>open('camp');$('shopOpen').onclick=()=>open('shop');
  window.addEventListener('coach:writing-saved',e=>{if(!/^(?:[0-9]|1[0-3])-[0-2]$/.test(e.detail?.key||''))return;if(e.detail.alreadyAssessed){window.dispatchEvent(new Event('coach:diagnosis-saved'));return}queueDiagnosis(e.detail.key,true)});
  $('learningBack').onclick=()=>{if(busy)return;if(view==='ability')renderAbilities();else if(view==='course')load('camp');else if(view==='exercise'||view==='correction')renderCourse(active);else load(home)};
  window.addEventListener('coach:adaptive-needs-diagnosis',async()=>{if(isAdmin()||!canLearn()||!token)return;const auth=token;try{const p=await api('student-abilities');if(auth===token)for(const item of [...(p.pending||[]),...(p.pendingTransfer||[])])queueDiagnosis(item.key,false,!!item.firstOnly)}catch{}});
- $('learningClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{session++;root.replaceChildren();profile=null;courses={};wallet=null;pending=null;drafts.clear()});
+ $('learningClose').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{session++;root.replaceChildren();nativeProfile=null;profile=null;courses={};wallet=null;pending=null;drafts.clear()});
 })();
