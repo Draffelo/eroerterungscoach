@@ -25,7 +25,7 @@ export function transferObservations(e,passedAt,diagnoses){
   const pattern=kind==='rating'?null:d.patterns.find(p=>p.category===kind);
   // A low general skill rating without the specific pattern is inconclusive, not success.
   const outcome=kind==='rating'?(r.points>=3?'clear':'weak'):pattern?'weak':r.points>=3?'clear':'uncertain';
-  return [{key:d.key,topic:d.topic,at:d.at,outcome,points:r.points,quote:pattern?.quote||r.quote||null,reason:pattern?.diagnosis||r.reason}];
+  return [{key:d.key,topic:d.topic,at:d.at,outcome,points:Number.isInteger(r.score)?r.score:r.points,quote:pattern?.quote||r.quote||null,reason:pattern?.diagnosis||r.reason}];
  });
 }
 export function goalStates(history,diagnoses){

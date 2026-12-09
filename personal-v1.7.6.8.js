@@ -6,7 +6,7 @@
  let result=null,loading=false,sending=false,draft='',editing=false,askedDiagnosis=false,request=null,refreshPending=false,animated=false,observedDay=today(),needsLoad=true,generation=0,mode='text',photo=null,inkDraft=null,opened=false,photoBusy=false,editorSession=0;
  const add=(p,tag,t='',cls='')=>{const el=document.createElement(tag);el.textContent=t;if(cls)el.className=cls;p.append(el);return el};
  function button(p,t,fn,cls='primary'){const b=add(p,'button',t,cls);b.type='button';b.onclick=fn;return b}
- async function api(path,body={}){const auth=token;if(!allowed())throw Error('Bitte anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth},body:JSON.stringify(body),signal:AbortSignal.timeout(90000)});const f=await r.json();if(!r.ok)throw Error(f.error||'Anfrage fehlgeschlagen.');if(auth!==token)throw Error('Sitzung geändert.');return f}
+ async function api(path,body={}){const auth=token;if(!allowed())throw Error('Bitte anmelden.');const r=await fetch(url+'/pilot/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+auth},body:JSON.stringify(body),signal:AbortSignal.timeout(155000)});const f=await r.json();if(!r.ok)throw Error(f.error||'Anfrage fehlgeschlagen.');if(auth!==token)throw Error('Sitzung geändert.');return f}
 
  function seenKey(){return 'coach-personal-seen:'+account.id+':'+observedDay}
  function seen(){try{return opened||localStorage.getItem(seenKey())==='1'}catch{return opened}}
@@ -21,7 +21,7 @@
   add(left,'span',result.achieved?'✓ HEUTE GESCHAFFT':isNew?'★ NEU FÜR DICH':'HEUTE NOCH OFFEN','personalEyebrow');
   const title=add(left,'span',isNew?'Neue persönliche Tagesaufgabe':'Individuelle Tagesaufgabe','personalCardTitle');title.id='personalDailyTitle';
   add(row,'span',result.achieved?'✓ 10 Münzen verdient':'+10 Münzen','personalCoins');
-  add(card,'span',e.label+' · ca. '+e.minutes+' Min. · '+(result.achieved?'Ergebnis ansehen':result.latest?'Überarbeiten':'Jetzt lösen')+' →','personalCardMeta');
+  add(card,'span',e.label+' · ca. '+e.minutes+' Min. · '+(result.latest?Math.round(100*result.latest.feedback.total/result.latest.feedback.max)+' % · ':'')+(result.achieved?'Ergebnis ansehen':result.latest?'Überarbeiten':'Jetzt lösen')+' →','personalCardMeta');
   root.classList.toggle('personalAttention',isNew);
   if(dialog.open)renderEditor(message);
  }
@@ -38,14 +38,14 @@
   if(!allowed()||!result?.exercise){close();return}
   const e=result.exercise;
   const task=add(body,'section','','personalPanel');add(task,'small',e.label+' · '+(e.stage?e.stage+' · ':'')+'ca. '+e.minutes+' Minuten · bis 24:00 Uhr','personalMuted');
-  add(task,'h2',e.title);add(task,'p',e.goal,'personalGoal');
-  const mat=add(task,'div','','personalMaterial');add(mat,'strong',e.topic);add(mat,'p',e.material);add(task,'h3','Dein Auftrag');add(task,'p',e.task,'personalTask');
+  add(task,'h2',e.title);const goal=add(task,'p',e.goal,'personalGoal');if(typeof richTask==='function')richTask(goal,e.goal);
+  const mat=add(task,'div','','personalMaterial');add(mat,'strong',e.topic);add(mat,'p',e.material);add(task,'h3','Dein Auftrag');const instruction=add(task,'p',e.task,'personalTask');if(typeof richTask==='function')richTask(instruction,e.task);
   if(result.latest&&!editing){
-   const f=result.latest.feedback,box=add(body,'section','','personalPanel personalFeedback');body.insertBefore(box,task);box.dataset.result=result.achieved?'passed':'retry';add(box,'h2',result.achieved?'✓ Geschafft!':'Noch nicht ganz geschafft');add(box,'strong',f.total+' / '+f.max+' Punkte','personalResultScore');const bar=add(box,'div','','personalResultTrack'),fill=add(bar,'div','','personalResultFill');fill.style.width=Math.round(100*f.total/f.max)+'%';add(box,'h3','Das gelingt dir');add(box,'p',f.strength);
-   if(!result.achieved){add(box,'h3','Verbessere noch:');add(box,'p',f.improvement);button(box,'Antwort überarbeiten →',()=>{if(mode!==inputMode)request=null;mode=inputMode;editing=true;renderEditor()},'primary personalPrimary')}
+   const f=result.latest.feedback,box=add(body,'section','','personalPanel personalFeedback');body.insertBefore(box,task);if(f.language&&typeof redpen==='function'){const sheet=add(body,'section','','personalPanel');body.insertBefore(sheet,box);redpen({answer:result.latest.answer,feedback:f,imageId:f.imageId||null},sheet)}box.dataset.result=result.achieved?'passed':'retry';add(box,'h2',result.achieved?'✓ Geschafft!':'Noch nicht ganz geschafft');add(box,'strong',f.total+' / '+f.max+' Punkte · '+Math.round(100*f.total/f.max)+' %','personalResultScore');const bar=add(box,'div','','personalResultTrack'),fill=add(bar,'div','','personalResultFill');fill.style.width=Math.round(100*f.total/f.max)+'%';add(box,'h3','Das gelingt dir');const strength=add(box,'p',f.strength);if(typeof richTask==='function')richTask(strength,f.strength);
+   if(!result.achieved){add(box,'h3','Verbessere noch:');const improve=add(box,'p',f.improvement);if(typeof richTask==='function')richTask(improve,f.improvement);button(box,'Antwort überarbeiten →',()=>{if(mode!==inputMode)request=null;mode=inputMode;editing=true;renderEditor()},'primary personalPrimary')}
    else add(box,'p','10 Münzen verdient.','personalDone');
-   if(f.next_step){add(box,'h3','Dein nächster Schritt');add(box,'p',f.next_step)}
-   const d=add(box,'details');add(d,'summary','Bewertung im Detail');for(const c of f.criteria){add(d,'strong',c.label+' · '+c.points+'/'+c.max);const meter=add(d,'div','','personalResultTrack'),part=add(meter,'div','','personalResultFill');part.style.width=(100*c.points/c.max)+'%';part.dataset.tone=c.points>=3?'good':'focus';add(d,'p',c.reason);if(c.quote)add(d,'blockquote',c.quote)}
+   if(f.next_step){add(box,'h3','Dein nächster Schritt');const step=add(box,'p',f.next_step);if(typeof richTask==='function')richTask(step,f.next_step)}
+   const d=add(box,'details');add(d,'summary','Bewertung im Detail');for(const c of f.criteria){add(d,'strong',c.label+' · '+c.points+'/'+c.max);const meter=add(d,'div','','personalResultTrack'),part=add(meter,'div','','personalResultFill');part.style.width=(100*c.points/c.max)+'%';part.dataset.tone=c.max>0&&c.points/c.max>=.75?'good':'focus';add(d,'p',c.reason);if(c.quote)add(d,'blockquote',c.quote)}
    const orig=add(box,'details');add(orig,'summary','Meine eingereichte Antwort');add(orig,'p',result.latest.answer);
    if(f.imageId){const info=add(orig,'p','Originalbild wird geladen …');const auth=token;imageGet(f.imageId).then(v=>{if(auth!==token||session!==editorSession||!orig.isConnected)return;info.textContent=v?'Originalbild':'Originalbild nicht verfügbar';if(v){const img=add(orig,'img','','personalPreview');img.src=v;img.alt='Eingereichte Handschrift'}})}
    return;
@@ -119,7 +119,7 @@
    result=f;if(!draft&&f.latest)draft=f.latest.answer;
    loading=false;render();
    
-   if(!f.exercise&&f.pending&&!askedDiagnosis){askedDiagnosis=true;window.dispatchEvent(new Event('coach:adaptive-needs-diagnosis'))}
+   if(!f.exercise&&f.planVersion!=='2.0.0'&&f.pending&&!askedDiagnosis){askedDiagnosis=true;window.dispatchEvent(new Event('coach:adaptive-needs-diagnosis'))}
   }catch(e){loading=false;if(auth===token&&g===generation&&allowed()){render(e.message);console.warn('Persönliche Tagesaufgabe:',e.message)}}
   finally{loading=false;flush()}
  }
