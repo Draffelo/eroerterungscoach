@@ -123,11 +123,12 @@ export async function accountRoute(req,env,path,reply){
  if(path==='/admin/reset'){
   if(p.confirm!==target.username)return reply({error:'Bestätigung fehlt.'},400);
   const row=await stateRow(db,target.id),state=JSON.parse(row.state_json||'{}');
-  if(p.scope==='all'){const res=await db.batch([db.prepare("UPDATE coach_progress SET state_json='{}',revision=revision+1,epoch=epoch+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(target.id),db.prepare('DELETE FROM coach_images WHERE user_id=?').bind(target.id),db.prepare('DELETE FROM coach_sessions WHERE user_id=?').bind(target.id)]);return reply({ok:true})}
+  if(p.scope==='all'){const res=await db.batch([db.prepare("UPDATE coach_progress SET state_json='{}',revision=revision+1,epoch=epoch+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=?").bind(target.id),db.prepare('DELETE FROM coach_images WHERE user_id=?').bind(target.id),db.prepare("DELETE FROM coach_language_course_attempts WHERE user_id=? AND course_id='bayern-historical-v1'").bind(target.id),db.prepare('DELETE FROM coach_sessions WHERE user_id=?').bind(target.id)]);return reply({ok:true})}
   if(!Number.isInteger(p.day)||p.day<0||p.day>13)return reply({error:'Ungültiger Tag.'},400);
   const day=p.day;for(const k of Object.keys(state.data||{}))if(Number(k.split('-')[0])>=day)delete state.data[k];for(const k of Object.keys(state.curriculumDays||{}))if(Number(k)>=day)delete state.curriculumDays[k];
   const next=JSON.stringify(state);const ops=[db.prepare('UPDATE coach_progress SET state_json=?,revision=revision+1,epoch=epoch+1,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND revision=?').bind(next,target.id,row.revision)];
   for(let d=day;d<14;d++)ops.push(db.prepare('DELETE FROM coach_images WHERE user_id=? AND (image_id LIKE ? OR image_id LIKE ?) AND EXISTS (SELECT 1 FROM coach_progress WHERE user_id=? AND revision=? AND epoch=?)').bind(target.id,'draft-'+d+'-%','attempt-'+d+'-%',target.id,row.revision+1,row.epoch+1));
+  for(let d=day;d<14;d++)ops.push(db.prepare("DELETE FROM coach_language_course_attempts WHERE user_id=? AND course_id='bayern-historical-v1' AND stage_id LIKE ? AND EXISTS (SELECT 1 FROM coach_progress WHERE user_id=? AND revision=? AND epoch=?)").bind(target.id,d+'-%',target.id,row.revision+1,row.epoch+1));
   ops.push(db.prepare('DELETE FROM coach_sessions WHERE user_id=? AND EXISTS (SELECT 1 FROM coach_progress WHERE user_id=? AND epoch=?)').bind(target.id,target.id,row.epoch+1));
   const result=await db.batch(ops);if(!result[0].meta.changes)return reply({error:'Lernstand wurde gerade geändert. Bitte erneut versuchen.'},409);return reply({ok:true});
  }
