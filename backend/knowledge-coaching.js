@@ -34,7 +34,7 @@ function cachedFor(attempt,context,taskId){
  return tip?{...tip,...metadata(context,taskId)}:null;
 }
 async function personalTask(db,user,p,docs){
- if(user.role!=='student'||user.username!=='lotta'||p.adaptiveDay!==dayNow())throw Error('Diese Tagesaufgabe ist nicht verfügbar.');
+ if(user.role!=='student'||!user.moduleAccess||p.adaptiveDay!==dayNow())throw Error('Diese Tagesaufgabe ist nicht verfügbar.');
  const row=await db.prepare("SELECT id,feedback_json FROM coach_language_course_attempts WHERE user_id=? AND course_id='adaptive-daily-v1' AND request_id=?").bind(user.id,p.adaptiveDay).first();
  if(!row)throw Error('Tagesaufgabe nicht gefunden.');
  const exercise=JSON.parse(row.feedback_json);
@@ -44,7 +44,7 @@ async function personalTask(db,user,p,docs){
 }
 export async function knowledgeCoachingRoute(path,p,user,env,reply,chooseModel,params,modelCall){
  const expert=path==='/expert',adaptive=p.adaptiveDay!==undefined,db=env.COACH_DB;
- if(!['student','admin'].includes(user.role)||adaptive&&(user.role!=='student'||user.username!=='lotta'||p.adaptiveDay!==dayNow()))return reply({error:'Kein Zugriff auf diese Tagesaufgabe.'},403);
+ if(!['student','admin'].includes(user.role)||adaptive&&(user.role!=='student'||!user.moduleAccess||p.adaptiveDay!==dayNow()))return reply({error:'Kein Zugriff auf diese Tagesaufgabe.'},403);
  if(!expert&&(typeof p.answer!=='string'||p.answer.length>6000||!text(p.question,600)||!Array.isArray(p.history)||p.history.length>6||p.history.some(x=>!x||!['user','assistant'].includes(x.role)||typeof x.text!=='string'||x.text.length>700)))return reply({error:'Ungültige Hilfsanfrage.'},400);
  if(!adaptive&&(!keyOk(p.key)||(expert?(!Number.isInteger(p.attemptIndex)||p.attemptIndex<0||p.attemptIndex>=30):(!text(p.task,2000)||!['legacy','original','quality-v1'].includes(p.guideVersion)))))return reply({error:'Ungültige Aufgabenzuordnung. Bitte die Seite neu laden.'},400);
  try{

@@ -7,9 +7,9 @@
  const note=(p,t)=>add(p,'p',t,'schoolHint');
  const rich=(p,t)=>{const e=add(p,'p');if(typeof richTask==='function')richTask(e,t);else e.textContent=t;return e};
  const clean=t=>String(t||'');
- let auth=null,owner=null,target=null,list=null,record=null,answer=null,plan=null,photo=null,photoBusy=false,busy=false,dirty=false,saveTimer=null,saving=null,tick=null,gen=0,readonly=false,planShown=true;
+ let schoolModule=null,auth=null,owner=null,target=null,list=null,record=null,answer=null,plan=null,photo=null,photoBusy=false,busy=false,dirty=false,saveTimer=null,saving=null,tick=null,gen=0,readonly=false,planShown=true;
  const alive=g=>dialog.open&&g===gen&&auth===token&&owner===account?.id;
- const api=(action,p={})=>accountApi('/pilot/school-'+action,{...p,...(target?{userId:target}:{})},auth);
+ const api=(action,p={})=>accountApi('/pilot/school-'+action,{...p,...(target?{userId:target}:{})},auth,schoolModule);
  const show=t=>{status.textContent=t};
  const modeLabel=m=>m==='free'?'Freie Schulaufgabe':'Schreibwerkstatt';
  const dateLabel=t=>{const d=new Date(t);return Number.isFinite(d.getTime())?d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'}):''};
@@ -60,12 +60,12 @@
    const grid=add(root,'div','','schoolChoice');
    for(const mode of ['free','workshop']){
     const p=card(grid,mode==='free'?'📝 Frei schreiben':'🧩 Aus deinen Texten zusammensetzen');
-    add(p,'p',mode==='free'?'Schreibe eine vollständige Erörterung zu einem neuen Thema. Du erstellst deinen eigenen Schreibplan.':'Nutze deine bisherigen Schreibpläne, Stichpunkte, Argumente und Einleitungen. Füge sie ein, ordne sie neu und überarbeite daraus eine vollständige Erörterung.');
+    add(p,'p',(schoolModule==='bericht_by_gym')?(mode==='free'?'Berichte selbständig über ein neues Ereignis. Dein Material und dein Notizbuch liegen bereit.':'Nutze deine bisherigen Notizen und Absätze für einen vollständigen Bericht.'):mode==='free'?'Schreibe eine vollständige Erörterung zu einem neuen Thema. Du erstellst deinen eigenen Schreibplan.':'Nutze deine bisherigen Schreibpläne, Stichpunkte, Argumente und Einleitungen. Füge sie ein, ordne sie neu und überarbeite daraus eine vollständige Erörterung.');
     const topics=mode==='free'?list.freeTopics.map(x=>({value:x.id,label:x.topic})):list.existing.map(x=>({value:x.id,label:x.topic+' · '+x.count+' Textbausteine'+(x.hasPlan?' · Schreibplan':'')}));
     if(!topics.length){note(p,'Du hast noch keine passenden eigenen Texte zu einem Thema gespeichert.');continue}
     const topic=choose(p,'Thema',topics,topics[0].value);
     const input=choose(p,'Schreibweise',[{value:'text',label:'Digitales Schreibblatt (Tastatur oder Apple Pencil-Kritzeln)'},{value:'photo',label:'Auf Papier schreiben und Foto einreichen'}],'text');
-    const duration=mode==='free'?choose(p,'Schreibzeit',[{value:45,label:'45 Minuten'},{value:60,label:'60 Minuten'},{value:90,label:'90 Minuten'},{value:120,label:'120 Minuten'},{value:0,label:'Ohne Zeitlimit'}],90):null;
+    const duration=mode==='free'?choose(p,'Schreibzeit',[{value:45,label:'45 Minuten'},{value:60,label:'60 Minuten'},{value:90,label:'90 Minuten'},{value:120,label:'120 Minuten'},{value:0,label:'Ohne Zeitlimit'}].filter(o=>!(schoolModule==='bericht_by_gym')||o.value<=60),(schoolModule==='bericht_by_gym')?45:90):null;
     const hint=note(p,mode==='free'?'Der Timer beginnt beim Start und läuft auch beim Schließen weiter.':'Ohne Zeitdruck · eigene Textbausteine und Schreibplan bleiben im Schreibblatt erreichbar.');
     input.onchange=()=>{if(duration)duration.parentElement.hidden=input.value==='photo';hint.textContent=input.value==='photo'?'Fotoeinreichung ohne Zeitlimit und ohne digitalen Schreibplan; derzeit ein Foto pro Einsendung.':mode==='free'?'Der Timer beginnt beim Start und läuft auch beim Schließen weiter.':'Ohne Zeitdruck · eigene Textbausteine und Schreibplan bleiben im Schreibblatt erreichbar.'};
     button(p,mode==='free'?'Schulaufgabe beginnen →':'Schreibwerkstatt öffnen →',async()=>{if(busy)return;if(mode==='free'&&input.value==='text'&&Number(duration.value)&&!confirm('Die Schreibzeit beginnt jetzt. Möchtest du starten?'))return;const g=gen;busy=true;show('Schreibblatt wird angelegt …');try{const f=await api('start',{id:crypto.randomUUID(),mode,topicId:topic.value,input:input.value,minutes:duration?Number(duration.value):0});if(alive(g)){record=f.record;photo=null;dirty=false;planShown=true;renderRecord()}}catch(e){if(alive(g))show(e.message)}finally{busy=false}},true);
@@ -101,7 +101,7 @@
  function renderRecord(){
   const r=record,root=shell(modeLabel(r.mode));$('schoolBack').hidden=false;show('');stopClock();answer=null;plan=null;
   const head=card(root,r.task.topic);note(head,'Klasse '+r.grade+' · '+r.task.form+' · '+(r.minutes?r.minutes+' Minuten':'Ohne Zeitlimit'));
-  rich(head,r.task.student_task);
+  rich(head,r.task.student_task);for(const m of r.task.materials||[])if(m.text)note(head,m.text);
   if(r.mode==='workshop')note(head,'Erarbeitete Gesamtfassung mit eigenen Vorarbeiten; keine freie Prüfung.');
   if(r.status==='complete'){renderResult(root,r);return}
   const editable=!readonly&&r.status==='draft'&&!timedOut();
@@ -109,11 +109,11 @@
   const work=card(grid,'Dein Schreibblatt');
   if(r.input==='text'){
    const toggle=button(work,planShown?'Schreibplan ausblenden':'📋 Schreibplan anzeigen',()=>{planShown=!planShown;aside.hidden=!planShown;grid.classList.toggle('noPlan',!planShown);toggle.textContent=planShown?'Schreibplan ausblenden':'📋 Schreibplan anzeigen'});toggle.className='schoolPlanToggle';
-   answer=add(work,'textarea','','schoolEditor');answer.value=r.answer||'';answer.maxLength=18000;answer.lang='de';answer.spellcheck=false;answer.setAttribute('aria-label','Deine vollständige Erörterung');answer.placeholder='Schreibe hier deine Einleitung, deinen Hauptteil und deinen Schluss …';answer.readOnly=!editable;
+   answer=add(work,'textarea','','schoolEditor');answer.value=r.answer||'';answer.maxLength=18000;answer.lang='de';answer.spellcheck=false;answer.setAttribute('aria-label',(schoolModule==='bericht_by_gym')?'Dein Bericht':'Deine vollständige Erörterung');answer.placeholder='Schreibe hier deine Einleitung, deinen Hauptteil und deinen Schluss …';answer.readOnly=!editable;
    const count=add(work,'div','','writingCount');writingCounts.text(count,answer.value);answer.oninput=()=>{writingCounts.text(count,answer.value);changed()};dropTarget(answer);
    const aside=card(grid,'📋 Dein Schreibplan');aside.classList.add('schoolPlan');aside.hidden=!planShown;grid.classList.toggle('noPlan',!planShown);
    note(aside,'Notiere deine Gliederung, Stichpunkte, Argumente und Ideen. Der Plan wird getrennt vom eigentlichen Aufsatz gespeichert und nicht mitbewertet.');
-   plan=add(aside,'textarea');plan.value=r.plan||'';plan.maxLength=10000;plan.placeholder='Einleitung\nPro / Contra bzw. Gründe\nReihenfolge und Gewichtung\nSchluss';plan.setAttribute('aria-label','Dein Schreibplan');plan.lang='de';plan.readOnly=!editable;plan.oninput=changed;dropTarget(plan);
+   plan=add(aside,'textarea');plan.value=r.plan||'';plan.maxLength=10000;plan.placeholder='Einleitung\nPro / Contra bzw. Gründe\nReihenfolge und Gewichtung\nSchluss';plan.setAttribute('aria-label','Dein Schreibplan');plan.lang='de';plan.readOnly=!editable;plan.oninput=changed;dropTarget(plan);if((schoolModule==='bericht_by_gym'))plan.placeholder="W-Fragen, Ablauf und Notizen";window.coachPlans.mount(aside,plan,(schoolModule==='bericht_by_gym'));
    if(r.mode==='workshop')sourceCards(aside,r.pieces);
   }else{
    note(work,'Schreibe auf Papier und reiche ein gut lesbares Foto ein. Derzeit wird ein Foto pro Schulaufgabe unterstützt.');
@@ -157,11 +157,11 @@
   if(r.input!=='photo'){const d=add(root,'details','','schoolCard');add(d,'summary','Dein Schreibplan');add(d,'p',r.plan||'Kein Schreibplan gespeichert.').style.whiteSpace='pre-wrap'}
   note(root,'Dieses Ergebnis bleibt in der Schulaufgabenhistorie. Es verändert weder die bisherigen Sterne und Münzen noch den regulären Fähigkeitsstand.');
  }
- async function open(userId=null){
+ async function open(userId=null,scope=activeModule){
   if(!account||!token||dialog.open)return;
   if(userId&&!isAdmin())return;
   if(!userId&&!await syncNow()){alert('Bitte zuerst den Lernstand speichern.');return}
-  auth=token;owner=account.id;target=userId;gen++;record=null;dirty=false;photo=null;readonly=!!userId;dialog.showModal();await loadList();
+  schoolModule=scope;auth=token;owner=account.id;target=userId;gen++;record=null;dirty=false;photo=null;readonly=!!userId;dialog.showModal();await loadList();
  }
  $('schoolOpen').onclick=()=>open();$('schoolClose').onclick=()=>leave(true);$('schoolBack').onclick=()=>leave(false);dialog.addEventListener('cancel',e=>{e.preventDefault();leave(true)});window.coachSchool={open};
  window.addEventListener('beforeunload',e=>{if(dialog.open&&dirty){e.preventDefault();e.returnValue=''}});
@@ -172,7 +172,7 @@
   panel.replaceChildren();add(panel,'strong','Schreibplan · '+topic);
   const t=add(panel,'textarea');t.maxLength=10000;t.value=data[k]?.planNotes||'';t.placeholder='Gliederung, Stichpunkte und eigene Ideen …';t.lang='de';t.setAttribute('aria-label','Schreibplan zum Thema');
   t.oninput=()=>{if(account?.id!==who||day!==d||part!==p)return;entry(k).planNotes=t.value;save()};
-  note(panel,'Deine Notizen werden zum Thema im Nutzerkonto gespeichert.');
+  window.coachPlans.mount(panel,t,isReport());note(panel,'Deine Notizen werden zum Thema im Nutzerkonto gespeichert.');
   for(let i=0;i<=d;i++){if(lessons[i][1]!==topic)continue;for(let j=0;j<3;j++){if(i===d&&j>=p)break;const e=data[i+'-'+j],a=e?.attempts?.at(-1),v=a?.answer||e?.answer;if(!v?.trim())continue;const item=add(panel,'details');add(item,'summary','Tag '+(i+1)+' · Aufgabe '+(j+1)+(planning[i][j]?' · Schreibplan / Stichpunkte':''));note(item,guideFor(i,j)[0]);add(item,'p',v);button(item,'In meine Notizen übernehmen',()=>{if(t.value.length+v.length+2>t.maxLength)return;t.value+=(t.value?'\n\n':'')+v;t.dispatchEvent(new Event('input'))})}}
  }
  for(const kind of ['work','ink']){

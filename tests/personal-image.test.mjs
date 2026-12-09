@@ -4,7 +4,7 @@ import {berlinDay,studentAdaptiveRoute} from '../backend/adaptive-daily.js';
 
 test('image submission validates handwriting, uses configured input mode and saves image atomically only with attempt',async()=>{
  const day=berlinDay(),e={title:'Präzise schreiben',goal:'Ziel',label:'Wortwahl',topic:'Bibliothek',material:'Material',task:'Auftrag',minutes:5,criteria:[{id:'c1',label:'Präzision',core:true,max:4,expectation:'Genau'},{id:'c2',label:'Sinn',core:true,max:4,expectation:'Passend'},{id:'c3',label:'Ausdruck',core:false,max:4,expectation:'Klar'}]};
- const image='data:image/jpeg;base64,YWJj',user={role:'student',username:'lotta',id:'u'},reply=(body,status=200)=>({body,status});
+ const image='data:image/jpeg;base64,YWJj',user={role:'student',moduleAccess:true,username:'authorized-student',id:'u'},reply=(body,status=200)=>({body,status});
  let attempts=[],images=[],calls=0,readable=false,routeMode;
  const db={prepare:sql=>({bind:(...args)=>({sql,args,first:async()=>({feedback_json:JSON.stringify(e),model:'test'}),all:async()=>({results:attempts}),run:async()=>{throw Error('Image requires batch')}})}),batch:async([a,b])=>{attempts.push({request_id:a.args[4],answer:a.args[5],feedback_json:a.args[6]});images.push(b.args);assert.equal(b.args[3],a.args[0]);assert.equal(b.args[0],user.id)}};
  const model=async(_env,_route,_params,_system,input,schema,_name,actualImage)=>{calls++;assert.equal(actualImage,image);assert.equal(schema.required.includes('transcript'),true);return {model:'test',value:{transcript:'Ein konkreter Vorteil.',readable,criteria:e.criteria.map(k=>({id:k.id,points:4,reason:'Erfüllt.',quote:null})),strength:'Gut.',improvement:'Weiter üben.',next_step:'Weiter.'}}};
