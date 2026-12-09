@@ -1,3 +1,4 @@
+import {nativeSource,nativePlan,nativeGenerationContext,attachNativeMetadata,NATIVE_PLAN_VERSION} from './native-adaptive.js';
 import {trainingHistory,adaptivePlan,validateProgression,historySummary} from './adaptive-history.js';
 import {loadAbilityProfile} from './daily-abilities.js';
 import {courses,courseProgress,canUseLearning} from './language-course.js';
@@ -85,22 +86,28 @@ export async function adaptiveRoute(path,p,user,env,reply,chooseModel,params,mod
  if(path.startsWith('/pilot/adaptive-student-'))return studentAdaptiveRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(user.role!=='admin')return reply({error:'Individuelle Tagesaufgabe ist derzeit nur ein Admin-Test.'},403);
  if(!['fixture','student'].includes(p.source))return reply({error:'Unbekannte Testdatenquelle.'},400);
- const db=env.COACH_DB,day=berlinDay(),requestId=p.source+':'+day;
+ const db=env.COACH_DB,day=berlinDay(),store='adaptive-preview-bayern-v2';
  try{
-  const saved=async()=>db.prepare('SELECT feedback_json,model,created_at FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(user.id,STORE,requestId).first();
+  const data=await nativeSource(db,p.source,p.grade??10);if(!data)return reply({error:'Schülerkonto nicht gefunden.'},404);
+  const {profile,docs}=data,plan=nativePlan(profile,data.history);
+  const requestId=p.source+':'+profile.grade+':'+day, candidates=plan.candidates;
+  const saved=async()=>db.prepare('SELECT feedback_json,model,created_at FROM coach_language_course_attempts WHERE user_id=? AND course_id=? AND request_id=?').bind(user.id,store,requestId).first();
+  const summary={day,source:p.source,grade:profile.grade,knowledgeVersion:profile.knowledgeVersion,planVersion:NATIVE_PLAN_VERSION,analyzed:profile.firstDraftTasks,textCount:profile.submittedTasks,pendingCount:profile.legacyFirstKeys?.length||0,abilities:profile.competencies.map(({id,label,count,score})=>({id,label,count,score})),candidates,goals:plan.goals};
   const existing=await saved();
-  const data=await sourceData(db,p.source);if(!data)return reply({error:'Schülerkonto nicht gefunden.'},404);
-  const candidates=candidateProfile(data.diagnoses,data.profile.abilities,data.progress);
-  const summary={day,source:p.source,analyzed:data.profile.analyzed,textCount:data.profile.textCount,pendingCount:data.profile.pending?.length||0,abilities:data.profile.abilities.map(({id,label,count,score})=>({id,label,count,score})),candidates};
   if(existing)return reply({...summary,exercise:JSON.parse(existing.feedback_json),model:existing.model,cached:true});
   if(path==='/pilot/adaptive-profile')return reply({...summary,exercise:null});
   if(path!=='/pilot/adaptive-generate')return reply({error:'Unbekannte Aktion.'},404);
   if(!candidates.length)return reply({...summary,exercise:null,insufficient:true});
+  // Select deterministically before calling AI. Never allow the generator to invent a diagnosis.
+  const selected=candidates[0],context=nativeGenerationContext(docs,profile,selected);
+  const previous=(await db.prepare('SELECT feedback_json,created_at FROM coach_language_course_attempts WHERE user_id=? AND course_id=? ORDER BY created_at DESC LIMIT 60').bind(user.id,store).all()).results.map(r=>({exercise:JSON.parse(r.feedback_json)})).filter(h=>h.exercise.grade===profile.grade&&h.exercise.previewSource===p.source);
+  const history=[...data.history,...previous];
   const route=chooseModel('/coach',{topic:'Individuelles Schreibtraining',task:'Gezielte Übung erstellen',models:p.models,extended:true},env);
-  const system=generationPrompt+simpleInstruction;
-  const g=await modelCall(env,route,params,system,{candidates,target_grade:'Gymnasium Klasse 10'},schemaFor(candidates),'adaptive_daily_preview');
-  const exercise=validateAdaptive(g.value,candidates);
-  await db.prepare('INSERT OR IGNORE INTO coach_language_course_attempts(id,user_id,course_id,stage_id,request_id,answer,feedback_json,model,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),user.id,STORE,day,requestId,'',JSON.stringify(exercise),g.model,new Date().toISOString()).run();
+  if(!p.models?.[route.category])route.model='gpt-6.2-sol';route.effort='low';
+  const system=generationPrompt.replace('Gymnasium Klasse 10','Gymnasium im angegebenen Jahrgang')+simpleInstruction.replace('Fachliches Niveau Klasse 10','Fachliches Niveau des angegebenen Jahrgangs')+' Nutze die Jahrgangsziele, Qualitätsmerkmale, Regeln und Unterrichtsmethoden aus dem didaktischen Kontext. Beschränke die Übung auf die ausgewählte Kompetenz. Die erforderliche Stufe ist verbindlich: Erkennen = Problem finden und erklären; Korrigieren = einen neuen vorgegebenen Text verbessern; Anwenden = selbst schreiben; Transfer = eigenständig in neuem Kontext schreiben ohne Lösungshilfe. Keine Aufgabe aus dem bisherigen Verlauf wiederholen. Keine personenbezogenen Angaben übernehmen. Die Diagnose ist eine Lernhilfe, keine Schulnote. Bei historisch unbekannter Hilfe behaupte nicht, dass die Erstfassung eigenständig entstanden ist.';
+  const g=await modelCall(env,route,params,system,{candidates:[selected],didactics:context,history:history.slice(-12).map(h=>({topic:h.exercise.topic,material:h.exercise.material,task:h.exercise.task,stage:h.exercise.stage})),target_grade:'Gymnasium Klasse '+profile.grade},schemaFor([selected]),'adaptive_daily_bayern_preview');
+  const exercise={...attachNativeMetadata(validateProgression(validateStudentTask(g.value,[selected]),[selected],history),profile,selected,context),previewSource:p.source};
+  await db.prepare('INSERT OR IGNORE INTO coach_language_course_attempts(id,user_id,course_id,stage_id,request_id,answer,feedback_json,model,created_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),user.id,store,day,requestId,'',JSON.stringify(exercise),g.model,new Date().toISOString()).run();
   const row=await saved();if(!row)throw Error('Tagesentwurf konnte nicht gespeichert werden');
   return reply({...summary,exercise:JSON.parse(row.feedback_json),model:row.model,cached:false});
  }catch(e){return reply({error:'Individuelle Tagesaufgabe: '+String(e.message).slice(0,200)},502)}
