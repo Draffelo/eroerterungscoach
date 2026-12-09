@@ -1,6 +1,6 @@
 import {isSpacingOnly,normalizeCorrection} from './correction-normalization.js';
 // Expert coaching is deliberately distinct from the local red-pen correction.
-export const EXPERT_FORMAT='coaching-v2';
+export const EXPERT_FORMAT='coaching-v3';
 export const expertSchema={type:'object',additionalProperties:false,properties:{explanations:{type:'array',items:{type:'object',additionalProperties:false,properties:{aspect:{type:'string',enum:['Argumentationslogik','Begründungstiefe','Beispiele und Belege','Gewichtung','Aufbau','Gedankliche Präzision','Textzusammenhang']},original:{type:'string'},hint:{type:'string'},example:{type:'string',enum:['']},reason:{type:'string'}},required:['aspect','original','hint','example','reason']}},nextQuestion:{type:'string'}},required:['explanations','nextQuestion']};
 const aspects=expertSchema.properties.explanations.items.properties.aspect.enum;
 const text=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
