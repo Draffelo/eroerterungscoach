@@ -190,7 +190,7 @@
   actions(root);
  }
  function renderShop(){
-  setView('shop','Münzshop');const p=section('Dein Münzkonto','5 Münzen pro erstmals bestandener Trainingslager-Aufgabe.');
+  setView('shop','Meine Lernwelt · Münzshop');const p=section('Dein Münzkonto','Münzen kannst du für digitale Sammelgegenstände oder vereinbarte Belohnungen ausgeben. Sterne bleiben als Lernfortschritt erhalten.');
   if(!wallet){add(p,'p','Münzkonto nicht verfügbar.');button(p,'Erneut laden',()=>load('shop'));return}
   add(p,'div','◉ '+wallet.own.balance+' Münzen','coinTotal');add(p,'p',wallet.own.earned+' verdient · '+wallet.own.spent+' eingelöst oder reserviert','learnMuted');
   if(isAdmin()){
@@ -199,6 +199,28 @@
    const c=section('Belohnungen verwalten','Du bestimmst selbst, welche Prämien verfügbar sind und was sie kosten.');
    const name=add(c,'input');name.placeholder='Name der Belohnung';name.maxLength=100;const desc=add(c,'input');desc.placeholder='Beschreibung / Bedingungen (freiwillig)';desc.maxLength=300;const cost=add(c,'input');cost.type='number';cost.min='1';cost.max='10000';cost.step='1';cost.placeholder='Münzen';
    button(c,'Belohnung hinzufügen',()=>mutate('reward-add',{title:name.value,description:desc.value,cost:Number(cost.value)}),true);
+  }
+  if(Array.isArray(wallet.collectibles)){
+   const owned=new Set(wallet.owned||[]),items=wallet.collectibles;
+   const collection=section(isAdmin()?'Digitale Sammlung des Schülerkontos':'Meine Sammlung',isAdmin()?'Käufe werden direkt im gemeinsamen Münzkonto verbucht.':'Sammle in deinem Tempo. Alle Gegenstände bleiben dir erhalten.');
+   meter(collection,'Gesammelt',items.filter(x=>owned.has(x.id)).length,items.length);
+   for(const name of new Set(items.map(x=>x.set))){
+    const group=items.filter(x=>x.set===name),count=group.filter(x=>owned.has(x.id)).length;
+    add(collection,'h3',name+' · '+count+'/'+group.length+(count===group.length?' · ✓ Komplett':''));
+    const grid=add(collection,'div','','collectibleGrid');
+    for(const item of group){
+     const have=owned.has(item.id),card=add(grid,'article','','collectibleCard');card.dataset.owned=String(have);
+     const symbol=add(card,'div',item.icon,'collectibleIcon');symbol.setAttribute('aria-hidden','true');
+     add(card,'strong',item.title);add(card,'small',item.description,'learnMuted');
+     if(have){add(card,'span','✓ In deiner Sammlung','collectibleOwned');continue}
+     add(card,'small','◉ '+item.cost+' Münzen');
+     if(!isAdmin()){
+      const b=button(card,'Sammeln',()=>{if(confirm(item.title+' für '+item.cost+' Münzen kaufen?'))mutate('reward-collectible',{itemId:item.id})},true);
+      b.disabled=wallet.own.balance<item.cost;
+      if(b.disabled)add(card,'small','Noch '+(item.cost-wallet.own.balance)+' Münzen','learnMuted');
+     }
+    }
+   }
   }
   const offers=section('Verfügbare Belohnungen',isAdmin()?'Aktive Prämien sind für das Schülerkonto sichtbar.':'Du kannst eine Belohnung anfragen. Die Erfüllung erfolgt nach Bestätigung durch einen Elternteil.');
   if(!wallet.offers.length)add(offers,'p','Noch keine Belohnungen festgelegt. Du kannst bereits Münzen sammeln.');
