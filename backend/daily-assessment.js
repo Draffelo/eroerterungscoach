@@ -99,7 +99,7 @@ export async function assessDaily(p,user,env,reply,chooseModel,params,modelCall)
  const profile=user.role==='admin'?null:await env.COACH_DB.prepare('SELECT grade,difficulty FROM coach_student_profiles WHERE user_id=?').bind(user.id).first();
  const grade=profile?.grade??10;
  const docs=await loadKnowledge(env.COACH_DB);
- const context=buildDailyContext(docs,task,grade,{image:!!p.image});
+ const context=buildDailyContext(docs,task,grade,{image:!!p.image});context.learner_grade=user.role==='admin'?grade:(user.learnerGrade??grade);
  const route=chooseModel('/coach',{...p,extended:true},env);
  // Explicit central admin choices remain authoritative; Sol is the default for new assessments.
  if(!p.models?.[route.category])route.model='gpt-6.2-sol';

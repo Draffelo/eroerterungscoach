@@ -13,7 +13,7 @@
   m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
   document.querySelector('.brand h1').textContent='SchreibCoach';document.title='SchreibCoach';
-  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.9.4';
+  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.9.5';
   document.body.classList.toggle('reporter',isReport());
   if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
   if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
@@ -61,7 +61,7 @@
    node(d,'p','Verlauf: '+a.timeline.slice(-12).map(v=>v.value+' %').join(' → '));node(d,'p','Transfer bei '+a.transfer+' verschiedenen Ereignissen beobachtet.');
    for(const e of a.evidence)node(d,'p',e.task+' · '+e.points+' %'+(e.quote?' · „'+e.quote+'“':''));
   }
-  if(f.history.length){const h=node(body,'details');node(h,'summary','Meine Texte und Korrekturen');for(const r of f.history.slice().reverse()){node(h,'h3',r.task_id+' · '+(r.first_draft?'Erstfassung':'Überarbeitung')+(r.assisted?' · mit Hilfe':''));node(h,'p',r.answer);node(h,'p',r.feedback.strength+' '+r.feedback.improve)}}
+  if(f.history.length){const h=node(body,'details');node(h,'summary','Meine Texte und Korrekturen');for(const r of f.history.slice().reverse()){node(h,'h3',r.task_id+' · '+(r.first_draft?'Erstfassung':'Überarbeitung')+(r.assisted?' · mit Hilfe':''));node(h,'p',r.answer);node(h,'p',r.feedback.qualityScore===null?'Noch nicht sicher bewertet':r.feedback.qualityScore+' / 100 Punkte')}}
  }
  async function camp(){
   page('Trainingslager');const [f,diagnosis]=await Promise.all([request('camp'),request('profile')]);
@@ -80,8 +80,8 @@
  function exercise(t){
   page(t.topic);node(body,'h3',t.title);renderTaskPrompt(node(body,'div'),t.prompt);for(const m of t.materials)node(body,'blockquote',m);if(t.event==='e09')sketch(body);
   const a=node(node(body,'label','Deine Antwort'),'textarea');a.maxLength=6000;const out=node(body,'div');
-  button(body,'Rückmeldung holen',async()=>{const f=await request('submit',{taskId:t.id,answer:a.value,mode:'text'});out.replaceChildren();node(out,'h3',f.qualityScore===null?'Noch offen':f.qualityScore+' / 100');node(out,'p',f.strength);if(f.improve)node(out,'p',f.improve);for(const r of f.competencyRatings)node(out,'p',r.label+' · '+r.reason)});
-  button(body,'Kleiner Tipp',async()=>{const f=await accountApi('/help',{taskId:t.id});node(out,'p',f.hint)});
+  button(body,'Rückmeldung holen',async()=>{const f=await request('submit',{taskId:t.id,answer:a.value,mode:'text'}),attempt={answer:a.value,feedback:f};out.replaceChildren();node(out,'h3',f.qualityScore===null?'Noch offen':f.qualityScore+' / 100');let shown=f;if(needsAgeFeedback(f)){try{shown=await loadAgeFeedback(attempt,t.id)}catch{node(out,'p','Die einfache Erklärung ist noch nicht verfügbar. Deine Punkte sind gespeichert.');return}}node(out,'p',shown.strength);if(shown.improve)node(out,'p',shown.improve);for(const r of shown.competencyRatings)node(out,'p',(skillLabel(r.competency_id)||r.label)+' · '+r.reason)});
+  button(body,'Kleiner Tipp',async()=>{const f=await accountApi('/help',{taskId:t.id,question:'Was soll ich als Nächstes tun?',answer:a.value,history:[]});node(out,'p',f.hint)});
   button(body,'Zurück zum Trainingslager',camp);
  }
  async function lab(){
@@ -107,9 +107,51 @@
   const fig=node(parent,'figure');fig.className='reportSketch';fig.setAttribute('role','img');fig.setAttribute('aria-label','Lageplan. Von links nach rechts: Anlaufbahn, Sandgrube, Bank neben der Grube.');
   for(const name of ['Anlaufbahn','Sandgrube','Bank'])node(fig,'span',name);
  }
+ const AGE_VERSION='age-feedback-v2',ageCache=new WeakMap();
+ function learnerGrade(f){return writingProfile?.grade??f?.grade??5}
+ function needsAgeFeedback(f){return isReport()&&learnerGrade(f)<=7&&Number.isInteger(f?.qualityScore)&&(f.coachingVersion!==AGE_VERSION||f.coachingGrade!==learnerGrade(f))}
+ function applyPatch(f,patch){
+  const copy=JSON.parse(JSON.stringify(f));
+  for(const item of patch.items||[]){
+   if(!/^(?:standard|strength|improve|question|expertHint|overall|revision_comparison|competencyRatings\.\d+\.(?:reason|next_action)|language\.edits\.\d+\.reason|styleFeedback\.\d+\.reason)$/.test(item.id)||typeof item.text!=='string')continue;
+   const path=item.id.split('.'),key=path.pop();let host=copy;for(const p of path)host=host?.[p];if(host&&typeof host[key]==='string')host[key]=item.text;
+  }
+  if(copy.language)copy.language.notes=[];
+  return copy;
+ }
+ function ageState(attempt){return ageCache.get(attempt)}
+ function displayFeedback(attempt){
+  const f=attempt.feedback||{};if(!needsAgeFeedback(f))return f;
+  const c=ageCache.get(attempt),patch=c?.patch;
+  if(patch?.version===AGE_VERSION&&patch.grade===learnerGrade(f))return applyPatch(f,patch);
+  const copy=JSON.parse(JSON.stringify(f));
+  copy.standard=copy.passed?'Du hast die Aufgabe geschafft.':'Übe noch ein bisschen weiter.';
+  copy.strength='Die einfache Erklärung wird vorbereitet.';
+  copy.improve='';copy.question='';
+  for(const x of copy.competencyRatings||[]){x.reason='';x.next_action=null}
+  for(const x of copy.language?.edits||[])x.reason='';
+  for(const x of copy.styleFeedback||[])x.reason='';
+  if(copy.language)copy.language.notes=[];
+  return copy;
+ }
+ async function loadAgeFeedback(attempt,taskId){
+  if(!needsAgeFeedback(attempt.feedback))return attempt.feedback;
+  const old=ageCache.get(attempt);if(old?.patch)return displayFeedback(attempt);if(old?.promise)return old.promise;
+  const auth=token,owner=account?.id,grade=learnerGrade(attempt.feedback),module=activeModule;
+  const pending=(async()=>{
+   try{
+    const f=await accountApi('/module/feedback-language',{taskId,answer:attempt.answer,score:attempt.feedback.qualityScore},auth,module);
+    if(auth!==token||owner!==account?.id||module!==activeModule)throw Error('Bitte öffne die Aufgabe erneut.');
+    if(f.patch?.version!==AGE_VERSION||f.patch.grade!==grade||!Array.isArray(f.patch.items))throw Error('Die Erklärung ist noch nicht verfügbar.');
+    ageCache.set(attempt,{patch:f.patch});return displayFeedback(attempt);
+   }catch(e){ageCache.set(attempt,{error:e.message});throw e}
+  })();
+  ageCache.set(attempt,{promise:pending});return pending;
+ }
+
  function skillLabel(id){const labels=['Für wen schreibe ich?','Wichtiges finden','Bei den Fakten bleiben','Die richtige Reihenfolge','Den Bericht aufbauen','Sachlich schreiben','Sagen, wer etwas sah','Sätze klar verbinden','Richtig schreiben','Den Text verbessern'];return /^BER-K(?:0[1-9]|10)$/.test(id||'')?labels[Number(id.slice(-2))-1]:null}
  function helpPresets(){const labels=isReport()?['Ich verstehe die Frage nicht.','Wie fange ich an?','Was soll ich als Nächstes tun?']:['Mir fällt kein weiteres Argument ein.','Ich verstehe die Aufgabe nicht.','Sind meine Argumente zu ähnlich?'];$('helpPresets').querySelectorAll('button').forEach((b,i)=>{b.dataset.q=labels[i];b.textContent=labels[i]})}
- window.writingUI={activate,profileFields,sketch,taskTerms,skillLabel,helpPresets,displayPrompt,explanationFor};
+ window.writingUI={activate,profileFields,sketch,taskTerms,skillLabel,helpPresets,displayPrompt,explanationFor,needsAgeFeedback,displayFeedback,loadAgeFeedback,ageState};
  const resume=sessionStorage.getItem('writingCoachSwitch');sessionStorage.removeItem('writingCoachSwitch');
  if(resume)(async()=>{try{const info=JSON.parse(resume);if(!Object.hasOwn(names,info.module))return;url=apiBase+'/m/'+info.module;const f=await accountApi('/account/resume',{},info.token);await enterWritingSession({...f,token:info.token});}catch(e){url=apiBase;$('loginError').textContent=e.message}})();
 })();
