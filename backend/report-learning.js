@@ -1,3 +1,4 @@
+import {clarifyReportTask} from './report-prompt-fixes.js';
 import {REPORT,modules} from './writing-modules.js';
 const version=modules[REPORT].knowledge;
 export const berlinDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date());
@@ -6,7 +7,10 @@ export async function reportDoc(db,name){
  if(!row)throw Error('Berichtspaket unvollständig: '+name);
  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(row.payload));
  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==row.sha256)throw Error('Prüfsumme stimmt nicht: '+name);
- return JSON.parse(row.payload);
+ const document=JSON.parse(row.payload);
+ if(name==='cycle')return document.map(clarifyReportTask);
+ if(name.startsWith('task/'))return clarifyReportTask(document);
+ return document;
 }
 export const skillId=n=>'BER-K'+String(n).padStart(2,'0');
 export const childLabels=['Für wen schreibe ich?','Wichtiges finden','Bei den Fakten bleiben','Die Reihenfolge zeigen','Den Bericht aufbauen','Sachlich schreiben','Sagen, wer etwas sah','Sätze klar verbinden','Richtig schreiben','Den Text verbessern'];
@@ -92,14 +96,14 @@ const prompts=[
 ];
 export async function dailyTask(db,user,history,profile){
  const day=berlinDay(),select=db.prepare('SELECT payload FROM coach_module_daily WHERE user_id=? AND module=? AND day=?').bind(user.id,REPORT,day);
- const existing=await select.first();if(existing)return JSON.parse(existing.payload);
+ const existing=await select.first();if(existing)return clarifyReportTask(JSON.parse(existing.payload));
  const goal=learningProfile(history).filter(g=>g.weakEvents>=2).sort((a,b)=>a.score-b.score)[0];
  if(!goal)return null;
  const used=new Set((await db.prepare('SELECT payload FROM coach_module_daily WHERE user_id=? AND module=?').bind(user.id,REPORT).all()).results.map(r=>JSON.parse(r.payload).event));
  const index=scenarios.findIndex((_,j)=>!used.has('adaptive-'+j));if(index<0)return null;
  const [topic,material]=scenarios[index],skill=Number(goal.id.slice(-2));
- const t={id:day,event:'adaptive-'+index,kind:'adaptive',title:['Erkennen','Korrigieren','Anwenden','Transfer'][goal.stage],topic,prompt:prompts[skill-1][goal.stage],materials:[material],ids:[skill],minutes:7,focus:goal.id};
+ const t=clarifyReportTask({id:day,event:'adaptive-'+index,kind:'adaptive',title:['Erkennen','Korrigieren','Anwenden','Transfer'][goal.stage],topic,prompt:prompts[skill-1][goal.stage],materials:[material],ids:[skill],minutes:7,focus:goal.id});
  if(profile.difficulty==='advanced')t.prompt+=' Erkläre kurz an einer Textstelle, wie du entschieden hast.';
  await db.prepare('INSERT OR IGNORE INTO coach_module_daily VALUES(?,?,?,?)').bind(user.id,REPORT,day,JSON.stringify(t)).run();
- return JSON.parse((await select.first()).payload);
+ return clarifyReportTask(JSON.parse((await select.first()).payload));
 }
