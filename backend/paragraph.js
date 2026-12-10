@@ -105,7 +105,7 @@ export async function paragraphRoute(path,p,user,env,reply,chooseModel,params){
  if(path==='/pilot/competency-profile')return competencyRoute(p,user,env,reply);
  if(path==='/pilot/historical-status'||path==='/pilot/historical-run')return historicalRoute(path,p,user,env,reply,params,modelCall);
  if(path==='/pilot/student-abilities'||path==='/pilot/student-assess')return abilityRoute(path,p,user,env,reply,chooseModel,params,modelCall);
- if(['/pilot/rewards','/pilot/reward-add','/pilot/reward-disable','/pilot/reward-decide','/pilot/reward-redeem'].includes(path))return rewardRoute(path,p,user,env,reply);
+ if(['/pilot/rewards','/pilot/reward-add','/pilot/reward-disable','/pilot/reward-decide','/pilot/reward-redeem','/pilot/reward-collectible'].includes(path))return rewardRoute(path,p,user,env,reply);
  if(user.role!=='admin')return reply({error:'Die Testwerkstatt ist nur für Administratoren verfügbar.'},403);
  if(path.startsWith('/pilot/bayern-'))return bayernRoute(path,p,user,env,reply,chooseModel,params,modelCall);
  if(['/pilot/catalog','/pilot/open','/pilot/calibrate','/pilot/submit','/pilot/expert'].includes(path))return reply({error:'Die bisherige Argument-Werkstatt wurde durch Didaktik Bayern ersetzt. Bitte die Seite neu laden.'},410);
