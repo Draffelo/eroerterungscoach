@@ -676,7 +676,7 @@ function getExpert(attempt,d,p){
  const run=(async()=>{
   if(!account||!Number.isInteger(idx)||idx<0)throw Error('Einsendung nicht gefunden.');
   if(!await syncNow())throw Error('Bitte zuerst den Lernstand speichern.');if(account?.id!==who||!data[k]?.attempts?.includes(attempt))throw Error('Die Einsendung ist nicht mehr verfügbar.');
-  const payload={key:k,attemptIndex:idx};
+  const payload={key:k,attemptIndex:idx,...(isReport()?{answer:attempt.answer,score:attempt.feedback.qualityScore}:{})};
   const f=await accountApi('/expert',payload);
   if(!validExpertTip(f.expertTip))throw Error('Neue Expertentipp-Version noch nicht verfügbar. Bitte Seite aktualisieren oder Backend-Deployment prüfen.');
   if(account?.id!==who||!data[k]?.attempts?.includes(attempt))throw Error('Die Einsendung ist nicht mehr verfügbar.');
