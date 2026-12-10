@@ -7,13 +7,41 @@
  const request=(path,p={})=>accountApi('/module/'+path,p);
  function page(label){title.textContent=label;body.replaceChildren();status.textContent='';if(!dlg.open)dlg.showModal()}
  function select(p,label,options){const l=node(p,'label',label);const s=node(l,'select');options.forEach(([v,t])=>s.add(new Option(t,v)));return s}
+ const compact = matchMedia('(max-width: 700px)');
+ const menuButton = $('mobileMenuButton');
+ const menu = $('headerActions');
+ const closeMenu = () => menuButton.setAttribute('aria-expanded', 'false');
+ menuButton.onclick = () => menuButton.setAttribute('aria-expanded', String(menuButton.getAttribute('aria-expanded') !== 'true'));
+ menu.addEventListener('click', event => { if (event.target.closest('button')) closeMenu(); });
+ document.addEventListener('click', event => { if (!event.target.closest('.masthead')) closeMenu(); });
+ document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menuButton.getAttribute('aria-expanded') === 'true') {
+   closeMenu();
+   menuButton.focus();
+  }
+ });
+ async function refreshReportDaily(){
+  const link = $('mobileReportDaily');
+  if (!compact.matches || !account || !isReport() || isAdmin()) { link.hidden = true; return; }
+  const owner = token;
+  try {
+   const result = await request('daily');
+   if (token === owner && compact.matches && isReport()) link.hidden = !result.exercise;
+  } catch { if (token === owner) link.hidden = true; }
+ }
+ $('mobileReportDaily').onclick = adaptive;
+ compact.addEventListener('change', () => { closeMenu(); refreshReportDaily(); });
+ window.addEventListener('coach:writing-saved', refreshReportDaily);
  function activate(){
+  closeMenu();
+  $('mobileModule').textContent = isReport() ? 'Reporter-Akademie' : 'Erörterungen';
+  refreshReportDaily();
   const m=$('moduleSwitch');m.replaceChildren();for(const id of writingProfile.modules)m.add(new Option(writingModules[id].name,id));
   m.value=activeModule;m.hidden=m.options.length<2;
   m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
   document.querySelector('.brand h1').textContent='SchreibCoach';document.title='SchreibCoach';
-  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.10.1';
+  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.10.2';
   document.body.classList.toggle('reporter',isReport());
   if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
   if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
