@@ -35,7 +35,7 @@ export async function reportContext(db,task,grade,purpose='assessment',facts=nul
  return {module:REPORT,kb_version:version,assessment_version:modules[REPORT].assessment,grade,purpose,task,targets,...(scaffold.length?{scaffold}:{}),levels:anchors,rules:applicable,sources:src,weights,...(facts?{case_facts:facts}:{})};
 }
 export async function attempts(db,userId){
- const {results}=await db.prepare('SELECT kind,task_id,event_id,answer,feedback,assisted,first_draft,created_at FROM coach_module_attempts WHERE user_id=? AND module=? ORDER BY created_at,request_id').bind(userId,REPORT).all();
+ const {results}=await db.prepare('SELECT request_id,kind,task_id,event_id,answer,feedback,assisted,first_draft,created_at FROM coach_module_attempts WHERE user_id=? AND module=? ORDER BY created_at,request_id').bind(userId,REPORT).all();
  return results.map(r=>({...r,feedback:JSON.parse(r.feedback)}));
 }
 export function learningProfile(history){
