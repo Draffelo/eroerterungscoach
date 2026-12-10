@@ -13,7 +13,7 @@
   m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
   document.querySelector('.brand h1').textContent='SchreibCoach';document.title='SchreibCoach';
-  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.10.0';
+  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.10.1';
   document.body.classList.toggle('reporter',isReport());
   if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
   if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
@@ -107,7 +107,7 @@
   const fig=node(parent,'figure');fig.className='reportSketch';fig.setAttribute('role','img');fig.setAttribute('aria-label','Lageplan. Von links nach rechts: Anlaufbahn, Sandgrube, Bank neben der Grube.');
   for(const name of ['Anlaufbahn','Sandgrube','Bank'])node(fig,'span',name);
  }
- const AGE_VERSION='age-feedback-v2',ageCache=new WeakMap();
+ const AGE_VERSION='age-feedback-v3',ageCache=new WeakMap();
  function learnerGrade(f){return writingProfile?.grade??f?.grade??5}
  function needsAgeFeedback(f){return isReport()&&learnerGrade(f)<=7&&Number.isInteger(f?.qualityScore)&&(f.coachingVersion!==AGE_VERSION||f.coachingGrade!==learnerGrade(f))}
  function applyPatch(f,patch){
