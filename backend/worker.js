@@ -39,7 +39,7 @@ export default {async fetch(req,env){
  const profile=await platformProfile(env.COACH_DB,user);
  if(!profile.modules.includes(mod))return reply({error:'Schreibmodul nicht freigegeben.'},403);
  if(user.role==='student'&&profile.startsOn&&profile.startsOn>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date())&&['/coach','/help','/expert','/module/submit','/pilot/adaptive-student-submit','/pilot/course-submit','/pilot/school-start'].includes(path))return reply({error:'Der Trainingsbeginn ist am '+profile.startsOn+'.'},403);
- user.moduleAccess=true;user.module=mod;
+ user.moduleAccess=true;user.module=mod;user.learnerGrade=profile.grade;
  const readOnly=path.startsWith('/module/')&&path!=='/module/submit'&&path!=='/module/lab-test'&&path!=='/module/feedback-language'||['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/historical-status','/pilot/school-list','/pilot/school-open','/pilot/school-image','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
  const rewardAction=path.startsWith('/pilot/reward-');
  // School draft saving is an authenticated, size-limited database write (no model call).
