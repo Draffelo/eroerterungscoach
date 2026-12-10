@@ -13,7 +13,7 @@
   m.onchange=async()=>{const dest=m.value;m.value=activeModule;if(busy||helpBusy||inputLoading||(await flushInkDrafts())===false||!await syncNow())return;
    sessionStorage.setItem('writingCoachSwitch',JSON.stringify({token,module:dest}));location.reload()};
   document.querySelector('.brand h1').textContent='SchreibCoach';document.title='SchreibCoach';
-  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.9.5';
+  $('moduleCaption').textContent=(isReport()?'Reporter-Akademie · Berichte':'Erörterungen')+' · Version 1.10.0';
   document.body.classList.toggle('reporter',isReport());
   if(isReport()&&writingProfile.grade>7)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 7';
   if(!isReport()&&writingProfile.grade&&writingProfile.grade<8)$('moduleCaption').textContent+=' · Bewertungsziel Klasse 8';
