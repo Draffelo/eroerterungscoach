@@ -33,11 +33,12 @@ export function validLanguagePatch(fields,patch,grade){
 export function applyLanguagePatch(f,patch){
  const out=JSON.parse(JSON.stringify(f));
  for(const field of languageFields(f)){const x=patch.items.find(x=>x.id===field.id);if(!x)continue;const path=field.id.split('.'),key=path.pop();let host=out;for(const p of path)host=host[p];host[key]=x.text}
+ if(Array.isArray(out.language?.edits))out.language.notes=out.language.edits.filter(x=>!x.optional&&x.reason).map(x=>x.original+' → '+x.replacement+': '+x.reason);
  return out;
 }
 export async function simplifyFeedback(env,f,grade,task,answer,choose,params,call,models,{force=false}={}){
  const fields=languageFields(f);
- if(!force&&fields.every(x=>easyEnough(x.text,grade)))return {version:AGE_VERSION,grade,items:fields};
+ if(!fields.length||!force&&fields.every(x=>easyEnough(x.text,grade)))return {version:AGE_VERSION,grade,items:fields};
  const schema={type:'object',additionalProperties:false,properties:{items:{type:'array',items:{type:'object',additionalProperties:false,properties:{id:{type:'string',enum:fields.map(x=>x.id)},text:{type:'string'}},required:['id','text']}}},required:['items']};
  const route=choose('/help',{models},env);route.maxTokens=7000;
  if(route.model?.startsWith('gpt-6'))route.effort='low';
