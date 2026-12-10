@@ -46,6 +46,17 @@ body:has(#workDialog[open]),body:has(#inkDialog[open]){overflow:hidden}
 @media(max-width:600px){#workCorrection,#workCorrection #feedback{gap:10px}#workCorrection{padding:4px 0 12px}#workCorrection .resultCard,.resultHero{padding:13px;border-radius:10px}.resultHeadline h2{font-size:22px}.resultHeadline{gap:6px}.resultHeadline p{font-size:14px}.resultHeroStar{min-width:62px}.resultHeroStar span{font-size:36px}.resultHeroStar strong{font-size:10px}.resultHeroMetrics>div{padding:9px 7px}.resultHeroMetrics strong{font-size:17px}.resultHeroMetrics .resultDayStars{font-size:19px;letter-spacing:0}.resultHeroMetrics small{font-size:10px}.resultCardHead{margin-bottom:10px}.resultSectionTitle h3,.resultSectionTitle strong{font-size:16px}.resultNote{padding:10px}.resultNote p{font-size:14px}.resultScoreRow>summary{grid-template-columns:minmax(0,1fr) minmax(30px,55px) 30px 9px;gap:7px;font-size:13px}.resultAccordion>summary{padding:12px}.resultAccordion#redpenSection{padding:0}#redpenSection #redpen{padding:8px 4px 10px}.resultIcon{width:34px;height:34px;font-size:20px}}
 
 #workEditor[hidden],#textInput[hidden],#revisionEditor[hidden],#workCorrection[hidden],.workFooter button[hidden],.writingQuestion[hidden]{display:none!important}.writingQuestion{background:#f8f5fc;border-color:#ded7ea}.writingQuestion>div{margin:8px 0;white-space:pre-line}.writingQuestion .taskPromptOption{font-size:inherit}.writingQuestion{max-height:34dvh}#revisionText{font-family:inherit}#revisionStatus{font-size:13px;color:#615b70}#revisionDiscard{font-size:13px;background:transparent}#revisionModeNote{font-size:13px}
+
+/* Lernwelt – accessible, fixed-price collection */
+.rewardstats progress{width:100%;height:9px;accent-color:#c19432;margin:6px 0}
+.rewardTrophies{margin:12px 0}.rewardTrophies summary{cursor:pointer;font-weight:650;font-size:13px}
+.rewardTrophy{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #e8dfc7;font-size:12px}.rewardTrophy>span{font-size:20px;min-width:24px;text-align:center}.rewardTrophy[data-earned=true]{color:#46634e}
+.rewardstats .rewardWorldButton{width:100%;margin:7px 0;background:#fff9e9;color:#634a18;border:1px solid #d5bd79;border-radius:10px;font-weight:700}
+.collectibleGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:12px 0 20px}
+.collectibleCard{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;padding:15px 10px;border:1px solid #dcd7eb;border-radius:16px;background:linear-gradient(145deg,#fff,#f2eefb);color:#32284e}
+.collectibleCard[data-owned=true]{border-color:#90b3a0;background:linear-gradient(145deg,#fff,#eaf5ee)}
+.collectibleIcon{font-size:44px;line-height:1.3}.collectibleCard button{width:100%;margin-top:auto}.collectibleOwned{font-size:12px;color:#245e43;font-weight:700}
+@media(max-width:420px){.collectibleGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.collectibleCard{padding:10px 6px}}
 </style><link rel="stylesheet" href="./pilot.css"><link rel="stylesheet" href="./learning-v1.7.css"><link rel="stylesheet" href="./learning-v1.7.4.7.css"><link rel="stylesheet" href="./mobile-v1.7.5.7.css"><link rel="stylesheet" href="./photo-v1.7.5.8.css"><link rel="stylesheet" href="./adaptive-v1.7.6.3.css"><link rel="stylesheet" href="./personal-v1.7.6.6.css"><link rel="stylesheet" href="./writing-counts-v1.7.6.7.css"><link rel="stylesheet" href="./adaptive-history-v1.7.6.8.css">
 <link rel="stylesheet" href="./papierflug.css">
 <meta name="theme-color" content="#292451">
@@ -391,7 +402,29 @@ function commitSubmission(e,candidate,d,p){
 }
 function earned(d,p){const v=taskScore(d,p);return passed(d,p)&&v&&v.points*10>=v.max*9?1:0}
 function starsTotal(){return tasks.reduce((sum,t,d)=>sum+t.reduce((n,_,p)=>n+earned(d,p),0),0)}
-function rewardSummary(){const n=starsTotal(),complete=tasks.filter((_,d)=>dayDone(d)).length;const rank=isReport()?(n>=24?'Reporterprofi':n>=6?'Spurensucher':'Reporterteam'):n>=36?'Erörterungsprofi':n>=24?'Argumentationsprofi':n>=12?'Satzbaumeister':n>=3?'Argumentefinder':'Schreibstarter';const box=$('rewardStats');box.replaceChildren();el('strong','⭐ '+n+' / 42 Sterne',box);el('div',rank,box).className='level';const daily=el('div','',box);daily.className='dailyStars';const count=tasks[day].reduce((a,_,p)=>a+earned(day,p),0);daily.textContent='★'.repeat(count)+'☆'.repeat(3-count);daily.setAttribute('aria-label',count+' von 3 Sternen für diesen Tag');el('small','Tag '+(day+1)+': '+count+' von 3 Sternen',box);el('small',complete+' abgeschlossene Trainingstage',box);el('small','Ein Stern je bestandener Aufgabe ab 90 % der Punkte.',box)}
+function rewardSummary(){
+ const n=starsTotal(),complete=tasks.filter((_,d)=>dayDone(d)).length,total=tasks.reduce((a,t)=>a+t.length,0);
+ const levels=[0,3,6,12,24,36,42],names=isReport()?['Reporterteam','Nachwuchsreporter','Spurensucher','Lokalreporter','Reporterprofi','Chefreporter','Chefredakteur']:['Schreibstarter','Argumentefinder','Schreibtalent','Satzbaumeister','Argumentationsprofi','Erörterungsprofi','Schreibmeister'];
+ const rank=levels.reduce((a,v,i)=>n>=v?i:a,0),next=levels[rank+1],box=$('rewardStats');box.replaceChildren();
+ el('strong','⭐ '+n+' / '+total+' Sterne',box);el('div','Level '+(rank+1)+' · '+names[rank],box).className='level';
+ const progress=el('progress','',box);progress.max=next===undefined?1:next-levels[rank];progress.value=next===undefined?1:n-levels[rank];progress.setAttribute('aria-label','Fortschritt zum nächsten Level');
+ el('small',next===undefined?'Alle Level erreicht!':(next-n)+' Sterne bis '+names[rank+1],box);
+ const daily=el('div','',box);daily.className='dailyStars';const count=tasks[day].reduce((a,_,p)=>a+earned(day,p),0);daily.textContent='★'.repeat(count)+'☆'.repeat(3-count);daily.setAttribute('aria-label',count+' von 3 Sternen für diesen Tag');
+ el('small','Tag '+(day+1)+': '+count+' von 3 Sternen',box);el('small',complete+' abgeschlossene Trainingstage',box);
+ let perfect=false,improved=false,first=false;
+ for(let d=0;d<tasks.length;d++)for(let p=0;p<tasks[d].length;p++){
+  const attempts=data[d+'-'+p]?.attempts||[];
+  const scores=attempts.map(a=>scorePercent(feedbackScore(a.feedback,d,p))).filter(v=>v!==null);
+  if(passed(d,p))first=true;
+  if(attempts.some(a=>a.feedback?.passed&&scorePercent(feedbackScore(a.feedback,d,p))===100))perfect=true;
+  if(scores.length>1&&scores.some(v=>v-scores[0]>=20))improved=true;
+ }
+ const badges=[['✏️','Erster Schritt','Eine Aufgabe geschafft',first],['🎯','Volltreffer','100 % bei einer bestandenen Aufgabe',perfect],['📈','Aufsteiger','Einen Text um 20 Prozentpunkte verbessert',improved],['🏅','Goldener Tag','Alle drei Sterne an einem Trainingstag',tasks.some((t,d)=>t.every((_,p)=>earned(d,p)))],['📚','Trainingsprofi','Fünf Trainingstage abgeschlossen',complete>=5],['🏆','Etappenziel','Alle Trainingstage abgeschlossen',complete===tasks.length]];
+ const trophy=el('details','',box);trophy.className='rewardTrophies';el('summary','🏆 Trophäen · '+badges.filter(x=>x[3]).length+'/'+badges.length,trophy);
+ for(const [icon,name,hint,got] of badges){const b=el('div','',trophy);b.className='rewardTrophy';el('span',got?icon:'◇',b);const text=el('div','',b);el('b',name,text);el('small',hint,text);if(got)b.dataset.earned='true'}
+ const shop=el('button','🎁 Meine Lernwelt',box);shop.type='button';shop.className='rewardWorldButton';shop.onclick=()=>$('shopOpen').click();
+ el('small','Sterne zeigen deinen Fortschritt. Münzen kannst du im Shop ausgeben.',box);
+}
 function workshopRefs(d,p){const topic=lessons[d][1],refs=[];for(let i=0;i<=d;i++){if(lessons[i][1]!==topic)continue;for(let j=0;j<3;j++){if(i===d&&j>=p)break;if(!passed(i,j))continue;const a=data[i+'-'+j]?.attempts?.at(-1);if(a?.answer)refs.push({d:i,p:j,task:guideFor(i,j)[0],answer:a.answer})}}return refs}
 function priorText(d,p){const refs=workshopRefs(d,p);let budget=7000;const selected=[];for(const v of refs.slice().sort((a,b)=>(b.p===2)-(a.p===2)||b.d-a.d||b.p-a.p)){const label='Tag '+(v.d+1)+' Aufgabe '+(v.p+1)+' – '+v.task+'\n';if(budget<label.length+100)continue;const answer=v.answer.slice(0,Math.min(1200,budget-label.length-4));selected.push({...v,text:label+answer+(answer.length<v.answer.length?' …':'')});budget-=label.length+answer.length+4}return selected.sort((a,b)=>a.d-b.d||a.p-b.p).map(v=>v.text).join('\n\n').slice(0,7000)}
 function renderRewards(){const box=$('dayReward');box.replaceChildren();if(!dayDone(day))return;const panel=document.createElement('div');panel.className='dayfinish';box.append(panel);el('h3','🏆 Trainingstag '+(day+1)+' abgeschlossen!',panel);const n=tasks[day].reduce((a,_,p)=>a+earned(day,p),0);el('p','⭐ '+n+' von 3 Sternen heute · alle drei Aufgaben geschafft.',panel);el('p',n===3?'Super! Du hast alle drei Tagessterne erreicht.':'Du hast dein Tagesziel erreicht. Auch Überarbeiten zählt als Erfolg.',panel);if(day<13){const b=el('button','Nächster Trainingstag →',panel);b.className='primary';b.onclick=()=>{if(busy)return;day++;part=0;render();window.scrollTo(0,0)}}else el('p','Alle 14 Trainingstage sind geschafft!',panel)}
@@ -1057,5 +1090,5 @@ function loggedInUI(){refreshStudentGrade();$('schoolOpen').hidden=false;$('adap
 
 loggedOutUI();showLogin();
 </script>
-<script src="./pilot-v1.8.1.4.js?v=1.8.2.5"></script><script src="./competency-ui-v1.8.3.3.js?v=1.8.3.4"></script><script src="./learning-v1.7.6.8.js?v=1.8.6"></script><script src="./adaptive-v1.7.6.3.js?v=1.8.5"></script><script src="./personal-v1.7.6.8.js?v=1.8.5"></script><script src="./writing-plans.js"></script><script src="./school-v1.8.7.js?v=1.9.3"></script><script src="./writing-platform.js?v=1.9.5"></script>
+<script src="./pilot-v1.8.1.4.js?v=1.8.2.5"></script><script src="./competency-ui-v1.8.3.3.js?v=1.8.3.4"></script><script src="./learning-v1.7.6.8.js?v=1.10.0"></script><script src="./adaptive-v1.7.6.3.js?v=1.8.5"></script><script src="./personal-v1.7.6.8.js?v=1.8.5"></script><script src="./writing-plans.js"></script><script src="./school-v1.8.7.js?v=1.9.3"></script><script src="./writing-platform.js?v=1.9.5"></script>
 </body></html>
