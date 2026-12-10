@@ -1,4 +1,10 @@
 """Feste redaktionelle Materialien für Klasse 5. Ausführung beim privaten D1-Import."""
+import json
+from pathlib import Path
+
+def editorial_fixes():
+ source=(Path(__file__).resolve().parents[1]/"backend"/"report-prompt-fixes.js").read_text(encoding="utf-8")
+ return json.loads(source.split("export const REPORT_PROMPT_FIXES = Object.freeze(",1)[1].split(");",1)[0])
 # Titel, Zeitpunkt, Ort, Kern, Folge, ergänzende Beobachtung, offene Frage
 EVENTS = [
  ("Sturz neben der Hallentür","Dienstag in der ersten Pause","Eingang zur kleinen Sporthalle","Mika stürzte neben der Tür.","Nele holte die Aufsicht. Sie begleitete Mika ins Sekretariat.","Ein Ball lag an der Wand.","Ob Mika den Ball berührte, sah niemand."),
@@ -50,7 +56,7 @@ def materials(event,i):
  if i==3:
   return [f'Ort und Tag: {when}, {where}.','Ereignisprotokoll · Zeit | Beobachtung\n13.04 | Hausmeister kam hinzu\n13.06 | Hausmeister stellte das Rad auf\n13.02 | abgestelltes Rad kippte', extra+' '+unknown]
  return [f'Ort und Zeit: {where}, {when}.',core+' '+end,extra+' '+unknown]
-def grade5bank():
+def grade5bank(*, original=False):
  tasks=[]
  for d,(label,parts) in enumerate(DAYS):
   ev=EVENTS[d]
@@ -61,4 +67,8 @@ def grade5bank():
    for j in range(4):
     i=(c+3*(level-1)+j)%len(EVENTS);ev=EVENTS[i]
     tasks.append(dict(id=f'c{c+1}-l{level}-{j+1}',event=f'e{i+1:02}',kind='camp',course=c+1,level=level,slot=j,title=label,topic=ev[0],prompt=prompt,materials=materials(ev,i),ids=[skill],minutes=4))
+ if not original:
+  fixes=editorial_fixes()
+  for task in tasks:
+   task['prompt']=fixes.get(task['prompt'],task['prompt'])
  return tasks
