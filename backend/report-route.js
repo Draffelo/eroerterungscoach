@@ -30,7 +30,7 @@ export async function gradeReport(db,env,t,grade,answer,image,models,choose,para
  const result={...f,expertHint:g.feedback?.expert_hint||null,taskId:t.id,module:REPORT,focus:t.focus||null};
  const learner=ctx.learner_grade;
  if(f.readable!==false&&learner<=7){
-  try{const patch=await simplifyFeedback(env,result,learner,t.prompt,g.transcript??answer,choose,params,call,models);return {...applyLanguagePatch(result,patch),coachingVersion:AGE_VERSION,coachingGrade:learner}}
+  try{const patch=await simplifyFeedback(env,result,learner,t.prompt,g.transcript??answer,choose,params,call,models,{materials:t.materials});return {...applyLanguagePatch(result,patch),coachingVersion:AGE_VERSION,coachingGrade:learner}}
   catch{ /* Keep the valid assessment; the display can request the language-only rewrite later. */ }
  }
  return {...result,coachingVersion:learner<=7?'age-feedback-pending':AGE_VERSION,coachingGrade:learner};
@@ -72,7 +72,7 @@ export async function reportRoute(path,p,user,profile,env,reply,choose,params,ca
   if(!a)return reply({error:'Gespeicherte Einsendung nicht gefunden.'},404);
   const f=a.feedback,fields=languageFields(f),cached=f.agePresentation;
   if(cached?.version===AGE_VERSION&&cached.grade===learner&&validLanguagePatch(fields,cached,learner))return reply({patch:cached});
-  const patch=await simplifyFeedback(env,f,learner,t.prompt,a.answer,choose,params,call,p.models,{force:f.coachingVersion!==AGE_VERSION||f.coachingGrade!==learner});
+  const patch=await simplifyFeedback(env,f,learner,t.prompt,a.answer,choose,params,call,p.models,{force:f.coachingVersion!==AGE_VERSION||f.coachingGrade!==learner,materials:t.materials});
   await db.prepare("UPDATE coach_module_attempts SET feedback=json_set(feedback,'$.agePresentation',json(?)) WHERE user_id=? AND module=? AND kind=? AND task_id=? AND request_id=?").bind(JSON.stringify(patch),user.id,REPORT,t.kind,t.id,a.request_id).run();
   return reply({patch});
  }
@@ -83,12 +83,12 @@ export async function reportRoute(path,p,user,profile,env,reply,choose,params,ca
   const skills=(await reportDoc(db,'competencies')).records;
   const target=selected?.feedback.competencyRatings?.filter(x=>Number.isInteger(x.points)).sort((a,b)=>a.points-b.points)[0]?.competency_id;
   const skill=skills.find(s=>s.id===(target||reportTask(t).competency_ids[0]));
-  const hints=['Wer liest deinen Text? Was muss diese Person erfahren?', 'Welche zwei Angaben braucht jemand, der nicht dabei war?', 'Wo steht das im Material? Lass offen, was niemand sicher weiß.', 'Was geschah zuerst? Was passierte danach?', 'Womit kann sich dein Leser orientieren? Wann erfährt er, wie es ausging?', 'Welche Wörter zeigen, was zu sehen war? Welche sagen vor allem, wie du es fandest?', 'Wer hat das selbst gesehen? Zeige im Satz, von wem die Aussage stammt.', 'Lies den Satz laut. Ist klar, wer gerade handelt?', 'Lies jeden Satz einzeln. Findest du seinen Anfang und sein Ende?', 'Vergleiche eine Stelle mit dem Material. Welche Angaben möchtest du genauer machen?'];
+  const hints=['Wer liest deinen Text? Was muss diese Person erfahren?', 'Welche zwei Angaben braucht jemand, der nicht dabei war?', 'Wo steht das in der Angabe? Lass offen, was niemand sicher weiß.', 'Was geschah zuerst? Was passierte danach?', 'Womit kann sich dein Leser orientieren? Wann erfährt er, wie es ausging?', 'Welche Wörter zeigen, was zu sehen war? Welche sagen vor allem, wie du es fandest?', 'Wer hat das selbst gesehen? Zeige im Satz, von wem die Aussage stammt.', 'Lies den Satz laut. Ist klar, wer gerade handelt?', 'Lies jeden Satz einzeln. Findest du seinen Anfang und sein Ende?', 'Vergleiche eine Stelle mit der Angabe. Welche Angaben möchtest du genauer machen?'];
   const last=selected?.feedback;
-  const childHints=['Wer soll deinen Bericht lesen? Was muss diese Person wissen?','Schau auf die Angaben. Welche davon braucht dein Leser?','Zeige mit dem Finger auf die Stelle im Material. Steht das dort wirklich?','Was ist zuerst passiert? Was kam danach?','Beginne mit dem Ereignis. Welche Information braucht dein Leser zuerst?','Stell dir eine Kamera vor. Was hätte sie aufnehmen können?','Wer hat das gesehen? Schau nach, was diese Person gesagt hat.','Lies deinen Satz laut. Weißt du, wer gerade etwas tut?','Lies deinen Satz langsam. Wo beginnt er, wo endet er?','Suche eine Stelle in deinem Text. Vergleiche sie mit dem Material.'];
+  const childHints=['Wer soll deinen Bericht lesen? Was muss diese Person wissen?','Schau auf die Angaben. Welche davon braucht dein Leser?','Schau auf die passende Stelle in der Angabe. Steht das dort wirklich?','Was ist zuerst passiert? Was kam danach?','Beginne mit dem Ereignis. Welche Information braucht dein Leser zuerst?','Stell dir eine Kamera vor. Was hätte sie aufnehmen können?','Wer hat das gesehen? Schau nach, was diese Person gesagt hat.','Lies deinen Satz laut. Weißt du, wer gerade etwas tut?','Lies deinen Satz langsam. Wo beginnt er, wo endet er?','Suche eine Stelle in deinem Text. Vergleiche sie mit der Angabe.'];
   const index=Math.max(0,Number(skill?.id?.slice(-2)||1)-1);
   let hint=(last?.coachingVersion===AGE_VERSION&&last.coachingGrade===learner&&easyEnough(last.expertHint,learner)?last.expertHint:null)||(learner<=7?childHints[index]:hints[index])||'Schau dir deine Aufgabe noch einmal an. Was sollst du herausfinden?';
-  if(path==='/expert'&&last){const cached=last.agePresentation;if(cached?.version===AGE_VERSION&&cached.grade===learner&&validLanguagePatch(languageFields(last),cached,learner)){const simple=applyLanguagePatch(last,cached);if(simple.expertHint&&easyEnough(simple.expertHint,learner))hint=simple.expertHint} }
+  if(path==='/expert'&&last){const cached=last.agePresentation;if(cached?.version===AGE_VERSION&&cached.grade===learner&&validLanguagePatch(languageFields(last),cached,learner)){const simple=applyLanguagePatch(last,cached);if(simple.expertHint&&easyEnough(simple.expertHint,learner))hint=simple.expertHint}else if(learner<=7){try{const patch=await simplifyFeedback(env,last,learner,t.prompt,selected.answer,choose,params,call,p.models,{force:true,materials:t.materials});const simple=applyLanguagePatch(last,patch);if(simple.expertHint&&easyEnough(simple.expertHint,learner))hint=simple.expertHint}catch{/* retain safe fallback */}} }
   if(path==='/help'&&typeof p.question==='string'&&p.question.trim()){
    if(p.question.length>800)return reply({error:'Bitte stelle eine kürzere Frage.'},400);
    const context=await reportContext(db,reportTask(t),grade,'help');context.learner_grade=learner;
