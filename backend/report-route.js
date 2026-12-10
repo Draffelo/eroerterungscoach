@@ -77,16 +77,18 @@ export async function reportRoute(path,p,user,profile,env,reply,choose,params,ca
   return reply({patch});
  }
  if(path==='/help'||path==='/expert'){
-  if(path==='/expert'&&!past.length)return reply({error:'Zuerst selbst schreiben.'},409);
+  const selected=path==='/expert'&&typeof p.answer==='string'?past.filter(x=>x.answer===p.answer&&x.feedback.qualityScore===p.score).at(-1):past.at(-1);
+  if(path==='/expert'&&!selected)return reply({error:'Zuerst selbst schreiben.'},409);
   if(path==='/help')await db.prepare('INSERT OR IGNORE INTO coach_module_help VALUES(?,?,?,?)').bind(user.id,REPORT,t.kind,t.id).run();
   const skills=(await reportDoc(db,'competencies')).records;
-  const target=past.at(-1)?.feedback.competencyRatings?.filter(x=>Number.isInteger(x.points)).sort((a,b)=>a.points-b.points)[0]?.competency_id;
+  const target=selected?.feedback.competencyRatings?.filter(x=>Number.isInteger(x.points)).sort((a,b)=>a.points-b.points)[0]?.competency_id;
   const skill=skills.find(s=>s.id===(target||reportTask(t).competency_ids[0]));
   const hints=['Wer liest deinen Text? Was muss diese Person erfahren?', 'Welche zwei Angaben braucht jemand, der nicht dabei war?', 'Wo steht das im Material? Lass offen, was niemand sicher weiß.', 'Was geschah zuerst? Was passierte danach?', 'Womit kann sich dein Leser orientieren? Wann erfährt er, wie es ausging?', 'Welche Wörter zeigen, was zu sehen war? Welche sagen vor allem, wie du es fandest?', 'Wer hat das selbst gesehen? Zeige im Satz, von wem die Aussage stammt.', 'Lies den Satz laut. Ist klar, wer gerade handelt?', 'Lies jeden Satz einzeln. Findest du seinen Anfang und sein Ende?', 'Vergleiche eine Stelle mit dem Material. Welche Angaben möchtest du genauer machen?'];
-  const last=past.at(-1)?.feedback;
+  const last=selected?.feedback;
   const childHints=['Wer soll deinen Bericht lesen? Was muss diese Person wissen?','Schau auf die Angaben. Welche davon braucht dein Leser?','Zeige mit dem Finger auf die Stelle im Material. Steht das dort wirklich?','Was ist zuerst passiert? Was kam danach?','Beginne mit dem Ereignis. Welche Information braucht dein Leser zuerst?','Stell dir eine Kamera vor. Was hätte sie aufnehmen können?','Wer hat das gesehen? Schau nach, was diese Person gesagt hat.','Lies deinen Satz laut. Weißt du, wer gerade etwas tut?','Lies deinen Satz langsam. Wo beginnt er, wo endet er?','Suche eine Stelle in deinem Text. Vergleiche sie mit dem Material.'];
   const index=Math.max(0,Number(skill?.id?.slice(-2)||1)-1);
   let hint=(last?.coachingVersion===AGE_VERSION&&last.coachingGrade===learner&&easyEnough(last.expertHint,learner)?last.expertHint:null)||(learner<=7?childHints[index]:hints[index])||'Schau dir deine Aufgabe noch einmal an. Was sollst du herausfinden?';
+  if(path==='/expert'&&last){const cached=last.agePresentation;if(cached?.version===AGE_VERSION&&cached.grade===learner&&validLanguagePatch(languageFields(last),cached,learner)){const simple=applyLanguagePatch(last,cached);if(simple.expertHint&&easyEnough(simple.expertHint,learner))hint=simple.expertHint} }
   if(path==='/help'&&typeof p.question==='string'&&p.question.trim()){
    if(p.question.length>800)return reply({error:'Bitte stelle eine kürzere Frage.'},400);
    const context=await reportContext(db,reportTask(t),grade,'help');context.learner_grade=learner;
