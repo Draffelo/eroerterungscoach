@@ -6,6 +6,11 @@
   "preview_urls": false,
   "ratelimits": [
     {
+      "name": "ESSAY_FILES",
+      "namespace_id": "817302",
+      "simple": { "limit": 150, "period": 60 }
+    },
+    {
       "name": "COACH_LIMIT",
       "namespace_id": "817301",
       "simple": {

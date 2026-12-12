@@ -1,3 +1,4 @@
+import {externalRoute} from './external-essays.js';
 import {platformProfile,ARGUMENT,REPORT} from './writing-modules.js';
 import {reportRoute} from './report-route.js';
 import {schoolRoute} from './school-essays.js';
@@ -12,7 +13,7 @@ const allowedModels=new Set(['gpt-6-luna','gpt-6.1-terra','gpt-6.2-sol','gpt-6.2
 function chooseModel(path,p,env){
  const test=['Soll KI bei Hausaufgaben erlaubt sein?','Soll der Nahverkehr für Schüler kostenlos sein?'].includes(p.topic);
  const essay=/\b(?:vollständige|ganze|ausformulierte) Erörterung\b/i.test(p.task||'');
- const category=path==='/help'?'help':test?'test':essay?'essay':p.image?(p.mode==='ink'?'ink':'photo'):(p.task||'').includes('Schreibplan / Stoffsammlung')?'planning':'text';
+ const category=p.externalEssay?'essay':path==='/help'?'help':test?'test':essay?'essay':p.image?(p.mode==='ink'?'ink':'photo'):(p.task||'').includes('Schreibplan / Stoffsammlung')?'planning':'text';
  const defaultModel=category==='help'?(env.OPENAI_HELP_MODEL||'gpt-6-luna'):['test','essay'].includes(category)?(env.OPENAI_TEST_MODEL||'gpt-6.2-sol'):(env.OPENAI_COACH_MODEL||'gpt-6.1-terra');
  const requested=p.models&&typeof p.models==='object'&&Object.hasOwn(p.models,category)?p.models[category]:null;
  const model=allowedModels.has(requested)?requested:defaultModel;
@@ -38,14 +39,18 @@ export default {async fetch(req,env){
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
  const profile=await platformProfile(env.COACH_DB,user);
  if(!profile.modules.includes(mod))return reply({error:'Schreibmodul nicht freigegeben.'},403);
- if(user.role==='student'&&profile.startsOn&&profile.startsOn>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date())&&['/coach','/help','/expert','/module/submit','/pilot/adaptive-student-submit','/pilot/course-submit','/pilot/school-start'].includes(path))return reply({error:'Der Trainingsbeginn ist am '+profile.startsOn+'.'},403);
+ if(user.role==='student'&&profile.startsOn&&profile.startsOn>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date())&&['/pilot/external-create','/pilot/external-scan','/pilot/external-grade','/pilot/external-compare','/pilot/external-practice','/coach','/help','/expert','/module/submit','/pilot/adaptive-student-submit','/pilot/course-submit','/pilot/school-start'].includes(path))return reply({error:'Der Trainingsbeginn ist am '+profile.startsOn+'.'},403);
  user.moduleAccess=true;user.module=mod;user.learnerGrade=profile.grade;
+ const external=path.startsWith('/pilot/external-');
  const readOnly=path.startsWith('/module/')&&path!=='/module/submit'&&path!=='/module/lab-test'&&path!=='/module/feedback-language'||['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/historical-status','/pilot/school-list','/pilot/school-open','/pilot/school-image','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
  const rewardAction=path.startsWith('/pilot/reward-');
  // School draft saving is an authenticated, size-limited database write (no model call).
- const {success}=path==='/pilot/school-save'?{success:true}:await env.COACH_LIMIT.limit({key:(path==='/count-handwriting'?'count:':readOnly?'read:'+path+':':rewardAction?'reward:':path==='/pilot/historical-run'?'historical:':'coach:')+user.id});
+ const fileAction=['/pilot/external-list','/pilot/external-exercises','/pilot/external-upload','/pilot/external-file','/pilot/external-result','/pilot/external-open'].includes(path);
+ const rateKey=external?'external:'+path+':':path==='/count-handwriting'?'count:':readOnly?'read:'+path+':':rewardAction?'reward:':path==='/pilot/historical-run'?'historical:':'coach:';
+ const limiter=fileAction&&env.ESSAY_FILES?env.ESSAY_FILES:env.COACH_LIMIT;
+ const {success}=path==='/pilot/school-save'?{success:true}:await limiter.limit({key:(fileAction?'files:':rateKey)+user.id});
  if(!success)return reply({error:'Zu viele Anfragen. Bitte in einer Minute erneut versuchen.'},429);
- const cap=path==='/module/submit'||path==='/coach'||path==='/count-handwriting'||path==='/pilot/adaptive-student-submit'||path==='/pilot/school-submit'?2200000:path==='/pilot/school-save'?200000:24000;
+ const cap=external?(path==='/pilot/external-scan'?2100000:path==='/pilot/external-upload'?1100000:480000):path==='/module/submit'||path==='/coach'||path==='/count-handwriting'||path==='/pilot/adaptive-student-submit'||path==='/pilot/school-submit'?2200000:path==='/pilot/school-save'?200000:24000;
  if(Number(req.headers.get('Content-Length'))>cap)return reply({error:'Anfrage zu groß.'},413);
  const raw=await req.text();if(raw.length>cap)return reply({error:'Anfrage zu groß.'},413);
  let p;try{p=JSON.parse(raw)}catch{return reply({error:'Ungültige Anfrage.'},400)}
@@ -53,6 +58,7 @@ export default {async fetch(req,env){
  const policy=await env.COACH_DB.prepare("SELECT p.state_json FROM coach_progress p JOIN coach_users u ON u.id=p.user_id WHERE u.role='admin' LIMIT 1").first();
  const configured=JSON.parse(policy?.state_json||'{}').modelSettings;
  p.models=configured&&typeof configured==='object'?configured:{};
+ if(external)return await externalRoute(path.slice('/pilot/external-'.length),p,user,profile,env,reply,chooseModel,modelParams,modelCall);
  if(path==='/count-handwriting'){
   if(!['photo','ink'].includes(p.mode)||typeof p.image!=='string'||p.image.length>1900000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p.image))return reply({error:'Bitte ein gültiges Schreibblatt auswählen.'},400);
   const route=chooseModel('/coach',{image:p.image,mode:p.mode,models:p.models},env);
