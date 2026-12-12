@@ -116,6 +116,7 @@
  const friendly=(host,t)=>{if(typeof richTask==='function')richTask(host,t);else host.textContent=t||'';return host};
  function renderCamp(){
   setView('camp','Trainingslager');const p=section('Dein Trainingslager','Gezielt üben · passend zu deinem Fähigkeitsstand');
+  window.externalEssays?.camp(p);
   add(p,'p','Für jede erstmals bestandene Aufgabe erhältst du 5 Münzen. Wiederholungen dienen dem Üben und bringen keine zusätzlichen Münzen.');button(p,isAdmin()?'Individuelle Lernentwicklung →':'Meine individuelle Lernentwicklung →',()=>openPersonalHistory());
   if(wallet) {const line=add(p,'div','','coinLine');add(line,'strong','◉ '+wallet.own.balance+' Münzen verfügbar','coinTotal');button(line,'Zum Münzshop →',()=>load('shop'))}
   else {add(p,'p','Der Münzshop ist noch nicht verfügbar. Bestandene Übungen werden dennoch für das spätere Münzkonto gespeichert.','learnMuted');button(p,'Münzshop öffnen',()=>load('shop'))}

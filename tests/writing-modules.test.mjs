@@ -14,11 +14,11 @@ const migration=n=>readFileSync(new URL(n,root),'utf8');
 function fixture(){
  const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON;');
  const mig=readdirSync(root).sort();
- for(const n of mig.slice(0,-1))sql.exec(migration(n));
+ for(const n of mig.filter(n=>n<"0007"))sql.exec(migration(n));
  sql.exec("INSERT INTO coach_users(id,username,display_name,role,salt,password_hash) VALUES ('old','older','A','student','x','x'),('new','junior','B','student','x','x'),('admin','admin','C','admin','x','x'); INSERT INTO coach_student_profiles(user_id,grade,difficulty) VALUES('old',10,'grade'); INSERT INTO coach_progress(user_id,state_json,revision,epoch) VALUES('old','{\"marker\":42}',9,3); INSERT INTO coach_images VALUES('old','attempt-1-0-a','original');");
- sql.exec(migration(mig.at(-1)));
+ for(const n of mig.filter(n=>n>="0007"))sql.exec(migration(n));
  sql.exec("UPDATE coach_writing_profiles SET grade=5,modules='[\"bericht_by_gym\"]',default_module='bericht_by_gym' WHERE user_id='new'");
- sql.exec(migration(mig.at(-1)));
+ for(const n of mig.filter(n=>n>="0007"))sql.exec(migration(n));
  const prepare=(query,args=[])=>({bind:(...v)=>prepare(query,v),first:async()=>sql.prepare(query).get(...args)||null,all:async()=>({results:sql.prepare(query).all(...args)}),run:async()=>({meta:{changes:Number(sql.prepare(query).run(...args).changes)}})});
  const db={prepare,batch:async ops=>{sql.exec('BEGIN');try{const results=[];for(const op of ops)results.push(await op.run());sql.exec('COMMIT');return results}catch(e){sql.exec('ROLLBACK');throw e}}};
  const tokens={old:'1'.repeat(64),new:'2'.repeat(64),admin:'3'.repeat(64)};
@@ -98,3 +98,74 @@ test('Report route grades only the original dossier, replays without a model cal
  assert.ok(diagnostic.abilities.every(x=>x.score===null));assert.equal((await post('new',prefix+'/admin/detail',{userId:'old'})).status,403);
  assert.equal((await post('new',prefix+'/pilot/school-start',{id:crypto.randomUUID(),mode:'workshop',topicId:'exam-0',input:'text',minutes:0})).status,404);
 });
+
+test('External originals, jobs and grants are isolated even for identical IDs, retries and deletes',async()=>{
+ const {sql,post}=fixture()
+ const id=crypto.randomUUID()
+ const api=(action,p={},user='old',module=ARGUMENT)=>post(user,'/m/'+module+'/pilot/external-'+action,{id,...p})
+ const bytes=Buffer.from('%PDF-1.6 test')
+ const document={genre:'Erörterung',title:'Klassenzimmer',topic:'',task:'',material:'',kind:'Probeaufsatz',teacherGrade:'',points:'',notes:[],confirmed:true,incomplete:false,answer:'Ein Text.',files:[{type:'application/pdf',size:bytes.length,hashes:[createHash('sha256').update(bytes).digest('hex')]}],pages:[{role:'Schülertext',text:'Ein Text.',selfEdits:'',unclear:'',raw:'',number:1,rotation:90,file:0}]}
+ assert.equal((await api('create',{document:{...document,confirmed:false}})).status,400)
+ assert.equal((await api('create',{document})).status,200)
+ assert.equal((await api('create',{document})).status,200)
+ assert.equal((await api('create',{document:{...document,title:'Andere'}})).status,409)
+ assert.equal((await api('grade',{version:0})).status,409)
+ const payload={file:0,part:0,content:bytes.toString('base64')}
+ assert.equal((await api('upload',{...payload,content:'bad'})).status,400)
+ for(let i=0;i<2;i++)assert.equal((await api('upload',payload)).status,200)
+ assert.equal((await api('file',payload)).body.content,payload.content)
+ assert.equal((await api('open')).body.ready,true)
+ assert.equal((await api('open',{},'new')).status,403)
+ assert.equal((await api('open',{},'admin')).status,404)
+ assert.equal((await api('file',payload,'admin')).status,404)
+ assert.equal((await api('open',{},'admin',REPORT)).status,404)
+ assert.equal((await api('open',{userId:'old'},'admin')).status,403)
+ await api('delete',{},'admin')
+ assert.equal((await api('open')).status,200)
+ await api('delete')
+ assert.equal((await api('open')).status,404)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM coach_external_files').get().n,0)
+ assert.equal(sql.prepare("SELECT revision FROM coach_progress WHERE user_id='old'").get().revision,9)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM coach_module_awards').get().n,0)
+})
+
+test('External grading and comparison are independent, retryable and never write training data',{skip:!process.env.REPORT_SEED_SQL},async()=>{
+ const {sql,post}=fixture()
+ sql.exec(readFileSync(process.env.REPORT_SEED_SQL,'utf8'))
+ const id=crypto.randomUUID()
+ const api=(action,p={})=>post('new','/m/'+REPORT+'/pilot/external-'+action,{id,version:0,...p})
+ const answer='Dann fiel das Buch ins Wasser.'
+ const document={genre:'Bericht',title:'Test',topic:'',task:'Berichte.',material:'Das Buch fiel ins Wasser.',kind:'Korrigiert',teacherGrade:'Lehrernote geheim',points:'nur für Vergleich',notes:[{kind:'Randbemerkung',comment:'Anmerkung geheim',quote:'Buch',page:0}],confirmed:true,incomplete:false,answer,files:[],pages:[{role:'Schülertext',text:answer,selfEdits:'',unclear:'',raw:'Original geheim',number:1,rotation:0,file:null}]}
+ const originalFetch=globalThis.fetch
+ let calls=0
+ globalThis.fetch=async(_,options)=>{
+  calls++
+  const message=JSON.parse(options.body)
+  const input=JSON.parse(message.messages[1].content)
+  let result
+  if(message.response_format.json_schema.name==='external_comparison'){
+   assert.equal(input.teacherGrade,document.teacherGrade)
+   result={summary:'Unklarer Schlüssel',items:[{index:0,category:'Zustimmung',basis:'Didaktische Empfehlung',view:'Test',reason:'Konkreter Bezug',gradeLink:'Klasse 5',taskLink:'Bericht',ruleId:'',confidence:'mittel',advice:'Prüfe den Ablauf.'}]}
+  }else{
+   assert.doesNotMatch(options.body,/geheim|nur für Vergleich/)
+   assert.equal(input.context.learner_grade,5)
+   assert.equal(input.answer,answer)
+   result={criteria:input.context.targets.map(t=>({competency_id:t.id,status:'beobachtet',level:4,points:80,reason:'Textbeleg',quote:'Buch',evidence_ids:[input.context.sources[0].id],next_action:'Lies erneut.'})),overall:'Test',expert_hint:null,completion:{fulfilled:true,standard:'Erfüllt',strength:'Klar.',improve:'',question:''},language_errors:[],style_suggestions:[],revision_comparison:null}
+  }
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]})
+ }
+ try{
+  assert.equal((await api('create',{document})).status,200)
+  assert.equal((await api('compare',{batch:0})).status,409)
+  const grades=await Promise.all([api('grade'),api('grade')])
+  assert.ok(grades.some(r=>r.status===200))
+  assert.equal((await api('grade')).body.feedback.qualityScore,80)
+  for(let i=0;i<2;i++)assert.equal((await api('compare',{batch:0})).body.summary,'Unklarer Schlüssel')
+  assert.equal(calls,2)
+  assert.equal((await api('open')).body.jobs.length,2)
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM coach_module_attempts').get().n,0)
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM coach_module_awards').get().n,0)
+  await api('delete')
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM coach_external_results').get().n,0)
+ }finally{globalThis.fetch=originalFetch}
+})

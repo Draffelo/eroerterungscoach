@@ -1,0 +1,195 @@
+@media (min-width: 1050px) {
+  .schoolChoice.withEssays {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.ownEssay {
+  padding: 0;
+  width: min(1100px, 96vw);
+  max-width: 100vw;
+  height: 94dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 20px;
+  background: #f5f3fc;
+  color: #292344;
+}
+.ownEssay[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ownEssay::backdrop {
+  background: #211b415c;
+}
+.ownEssay > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 18px;
+  background: #292344;
+  color: white;
+  gap: 8px;
+}
+.ownEssay h2,
+.ownEssay h3,
+.ownEssay h4 {
+  margin: 4px 0 8px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  color: inherit;
+}
+.ownEssay h2 {
+  font-size: 1.2rem;
+}
+.ownMain {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ownCard {
+  padding: 16px;
+  background: #fffef9;
+  border: 1px solid #ded9ed;
+  border-radius: 15px;
+  margin: 10px 0;
+  min-width: 0;
+}
+.ownEssay p,
+.ownEssay pre,
+.ownEssay blockquote {
+  margin: 8px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.ownEssay blockquote {
+  background: #f1eefb;
+  padding: 10px;
+  border-left: 4px solid #7259c4;
+}
+.ownEssay .ownNote {
+  color: #524f69;
+  font-size: 0.95rem;
+}
+.ownEssay .ownTeacher {
+  color: #962e46;
+}
+.ownEssay button,
+.ownEssay summary {
+  min-height: 44px;
+  cursor: pointer;
+  margin: 3px;
+  white-space: normal;
+  max-width: 100%;
+  font-size: 1rem;
+}
+.ownEssay summary {
+  font-weight: 650;
+}
+.ownEssay button[aria-pressed='true'] {
+  background: #423075;
+  color: white;
+}
+.ownTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 10px 0;
+}
+.ownEssay label,
+.ownEssay a {
+  display: block;
+  margin: 10px 0;
+}
+.ownEssay input:not([type='checkbox']),
+.ownEssay textarea,
+.ownEssay select {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 10px;
+  font: inherit;
+  font-size: 16px;
+  border: 1px solid #aaa2c3;
+  border-radius: 10px;
+  background: white;
+  color: #292344;
+}
+.ownEssay .ownCheck {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.ownCheck input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.ownEssay img {
+  display: block;
+  max-width: 100%;
+  width: 100%;
+  object-fit: contain;
+  max-height: 60dvh;
+}
+.ownEssay .ownZoom {
+  max-height: none;
+}
+.ownPages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 10px;
+}
+.ownPages img {
+  height: 200px;
+  width: 200px;
+  margin: auto;
+}
+.ownSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ownSplit > * {
+  min-width: 0;
+}
+.ownStatus:not(:empty),
+.ownWarn {
+  padding: 10px 16px;
+  background: #fff1c8;
+  color: #64420a;
+}
+.ownScore {
+  font-size: 2rem;
+  color: #245a47;
+}
+@media (max-width: 700px) {
+  .ownEssay {
+    height: 100dvh;
+    width: 100vw;
+    margin: 0;
+    border-radius: 0;
+  }
+  .ownMain,
+  .ownCard {
+    padding: 10px;
+  }
+  .ownSplit {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .ownTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ownEssay button {
+    padding: 7px 9px;
+  }
+  .ownEssay .paper {
+    max-width: 100%;
+    overflow: auto;
+  }
+}

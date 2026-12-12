@@ -70,6 +70,13 @@
     input.onchange=()=>{if(duration)duration.parentElement.hidden=input.value==='photo';hint.textContent=input.value==='photo'?'Fotoeinreichung ohne Zeitlimit und ohne digitalen Schreibplan; derzeit ein Foto pro Einsendung.':mode==='free'?'Der Timer beginnt beim Start und läuft auch beim Schließen weiter.':'Ohne Zeitdruck · eigene Textbausteine und Schreibplan bleiben im Schreibblatt erreichbar.'};
     button(p,mode==='free'?'Schulaufgabe beginnen →':'Schreibwerkstatt öffnen →',async()=>{if(busy)return;if(mode==='free'&&input.value==='text'&&Number(duration.value)&&!confirm('Die Schreibzeit beginnt jetzt. Möchtest du starten?'))return;const g=gen;busy=true;show('Schreibblatt wird angelegt …');try{const f=await api('start',{id:crypto.randomUUID(),mode,topicId:topic.value,input:input.value,minutes:duration?Number(duration.value):0});if(alive(g)){record=f.record;photo=null;dirty=false;planShown=true;renderRecord()}}catch(e){if(alive(g))show(e.message)}finally{busy=false}},true);
    }
+   if(list.externalEssays){
+    grid.classList.add('withEssays');
+    const own=card(grid,'Eigener Aufsatz');
+    note(own,'Lies die Rückmeldung zu deinem Text oder vergleiche sie mit der Korrektur aus der Schule.');
+    button(own,'Eigenen Aufsatz korrigieren',()=>externalEssays.open('new'),true);
+    button(own,'Meine Aufsätze',()=>externalEssays.open('history'));
+   }
   }
   const h=card(root,'Bisherige Schulaufgaben');if(!list.items.length)note(h,'Noch keine Schulaufgaben gespeichert.');
   for(const r of list.items){const row=add(h,'div','','schoolHistoryRow'),left=add(row,'div');add(left,'strong',r.task.topic);add(left,'small',modeLabel(r.mode)+' · Klasse '+r.grade+' · '+dateLabel(r.createdAt)+' · '+stateLabel(r)+(Number.isInteger(r.score)?' · '+r.score+' %':''));button(row,r.status==='complete'?'Korrektur ansehen':'Öffnen',()=>openRecord(r.id))}

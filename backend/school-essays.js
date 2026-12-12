@@ -90,7 +90,9 @@ export async function schoolRoute(path,p,user,env,reply,chooseModel,params,model
  try{
   if(action==='list'){
    const [history,g,s]=await Promise.all([rows(),gradeFor(),state()]);
-   return reply({grade:g.grade,gradeSource:g.gradeSource,freeTopics:report?examBank.map(t=>({id:t.id,topic:t.topic})):bank.map(([id,topic])=>({id,topic})),existing:target===user.id?(await groups(s)).map(({id,topic,pieces,notes})=>({id,topic,count:pieces.length,hasPlan:!!notes||pieces.some(x=>x.planning)})):[],items:history.results.map(r=>publicRow(r)),readOnly:target!==user.id});
+   // The Pages and Worker deployments may precede the additive D1 migration.
+   const installed=await db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('coach_external_essays','coach_external_results','coach_external_files')").first();
+   return reply({externalEssays:installed?.n===3,grade:g.grade,gradeSource:g.gradeSource,freeTopics:report?examBank.map(t=>({id:t.id,topic:t.topic})):bank.map(([id,topic])=>({id,topic})),existing:target===user.id?(await groups(s)).map(({id,topic,pieces,notes})=>({id,topic,count:pieces.length,hasPlan:!!notes||pieces.some(x=>x.planning)})):[],items:history.results.map(r=>publicRow(r)),readOnly:target!==user.id});
   }
   if(!uuid(p.id))return reply({error:'Ungültige Schulaufgaben-ID.'},400);
   let r=await get();
