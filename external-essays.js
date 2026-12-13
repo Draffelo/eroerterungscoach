@@ -52,7 +52,11 @@
       await fn();
       say('');
     } catch (e) {
-      say(e.message || 'Bitte versuche es noch einmal.');
+      say(
+        e.name === 'TimeoutError'
+          ? 'Die Antwort dauert länger. Öffne den gespeicherten Aufsatz erneut, um das Ergebnis zu prüfen.'
+          : e.message || 'Bitte versuche es noch einmal.',
+      );
     } finally {
       working = false;
       main.inert = false;
@@ -425,7 +429,7 @@
     );
   }
   function review(data, pages, files, back) {
-    page('Einmal prüfen');
+    page('Einmal prüfen · 1.11.3');
     const draftId = crypto.randomUUID();
     button(main, '← Seiten ändern', back);
     const intro = box(main, 'Stimmt dein Aufsatz so?');
@@ -472,8 +476,19 @@
       evidence: p.reading.evidence,
       detected: p.reading.kind,
     }));
+    // Keep separate planning sheets with the original, out of the essay and its evidence.
+    const planRole = 'Schreibplan';
+    const separateEssay = pages.some(
+      (p) => p.role === roles[0] && !p.reading.planOnly && p.reading.text.trim(),
+    );
+    if (separateEssay)
+      ps.forEach((p, i) => {
+        if (p.role === roles[0] && pages[i].reading.planOnly === true) p.role = planRole;
+      });
+    const assessed = (p) => p.role !== roles[3] && p.role !== planRole;
+    const plans = note(intro, '');
     const gap = (text) => /\[unklar\]/i.test(text);
-    const hasGap = (p) => p.role !== roles[3] && (gap(p.text) || !p.text.trim());
+    const hasGap = (p) => assessed(p) && (gap(p.text) || !p.text.trim());
     const notice = add(intro, 'p', '', 'ownWarn');
     const editor = add(intro, 'div');
     const labels = ps.map((p, i) => 'Seite ' + (i + 1) + ' · ' + p.role);
@@ -493,6 +508,11 @@
     const firstGap = ps.findIndex(hasGap);
     let active = firstGap >= 0 ? firstGap : ps.findIndex((p) => p.role === roles[0]);
     function update() {
+      const excluded = ps.flatMap((p, i) => (p.role === planRole ? [i + 1] : []));
+      plans.hidden = !excluded.length;
+      plans.textContent = excluded.length
+        ? 'Schreibplan auf Seite ' + excluded.join(', ') + ' · bleibt außerhalb der Bewertung.'
+        : '';
       const missing = [];
       const unclear = ps.flatMap((p, i) => (hasGap(p) ? [i + 1] : []));
       if (unclear.length)
@@ -531,6 +551,7 @@
           p.text = input.value;
           update();
         };
+        input.readOnly = p.role === planRole;
         const mark = p.text.search(/\[unklar\]/i);
         if (mark >= 0) {
           input.setSelectionRange(mark, mark + 8);
@@ -541,6 +562,20 @@
         }
       } else note(body, 'Der Bewertungsbogen bleibt für den Vergleich gespeichert.');
       const preview = fold(body, 'Original und Erkennung ansehen');
+      if (
+        [roles[0], planRole].includes(p.role) &&
+        ps.filter((q) => [roles[0], planRole].includes(q.role)).length > 1
+      ) {
+        const plan = check(preview, 'Nur Schreibplan oder Notizen auf dieser Seite');
+        plan.checked = p.role === planRole;
+        plan.onchange = () => {
+          p.role = plan.checked ? planRole : roles[0];
+          labels[i] = 'Seite ' + (i + 1) + ' · ' + p.role;
+          update();
+          display(i);
+        };
+      }
+
       if (source.source) {
         const img = add(preview, 'img');
         img.alt = labels[i];
@@ -568,8 +603,7 @@
       const corrected = kind.value === 'Korrigiert';
       panel.hidden = !corrected;
       summary.textContent = corrected
-        ? (notes.length ? notes.length + ' Lehrerhinweis' + (notes.length === 1 ? '' : 'e') + ' · ' : '') +
-          'Korrekturen bleiben getrennt. Keine Einzelbestätigung nötig.'
+        ? 'Prüfe nur deinen Text. Die Korrekturen der Lehrkraft werden automatisch getrennt gespeichert.'
         : notes.length || teacherGrade.value || points.value
           ? 'Als Probeaufsatz werden erkannte Lehrerhinweise und Noten weggelassen. Das Original bleibt erhalten.'
           : 'Prüfe nur, ob dein Text richtig gelesen wurde. Lass deine eigenen Fehler stehen.';
@@ -601,21 +635,19 @@
       ).onchange = (e) => (n.kind = e.target.value);
       field(list, 'Textstelle', n.quote, 2, 1200).oninput = (e) => (n.quote = e.target.value);
       field(list, 'Kommentar', n.comment, 2, 3000).oninput = (e) => (n.comment = e.target.value);
-      button(list, 'Hinweis entfernen', () => {
+      button(list, 'Eintrag löschen', () => {
         notes.splice(i, 1);
         editNote(Math.max(0, i - 1));
         summarize();
       });
     }
-    panel.ontoggle = () => {
-      if (panel.open && !list.children.length) editNote();
-    };
+    if (notes.length) button(panel, 'Einträge selbst bearbeiten', () => editNote());
     button(panel, 'Hinweis hinzufügen', () => {
       notes.push({ page: active, kind: 'Randbemerkung', comment: '', quote: '' });
       editNote(notes.length - 1);
       summarize();
     });
-    note(intro, 'Prüfe, dass Text, Aufgabe und Material keine Lehrerkorrekturen enthalten.');
+
     const actions = add(intro, 'div', '', 'ownSubmit');
     button(
       actions,
@@ -630,7 +662,7 @@
           points: corrected ? points.value : '',
           notes: corrected ? notes.filter((n) => n.comment.trim()) : [],
           confirmed: true,
-          incomplete: incomplete.checked || ps.some((p) => p.role !== roles[3] && !p.text.trim()),
+          incomplete: incomplete.checked || ps.some((p) => assessed(p) && !p.text.trim()),
           embedded: !embedded.disabled && embedded.checked && !!task().trim(),
           pages: ps,
           answer: join(roles[0]),
@@ -717,6 +749,7 @@
         f.reasons.join(' ') +
           ' Du siehst hier die Teilbewertung. Unter „Nachreichen“ kannst du später freiwillig Angaben ergänzen.',
       );
+    if (f.reviewNotice) note(b, f.reviewNotice);
     add(b, 'p', f.overall);
     for (const [title, value] of [
       ['Deine Stärken', f.strength],
@@ -941,11 +974,12 @@
     };
     button(
       controls,
-      'Speichern und neu bewerten',
+      version < 0 ? 'Mit diesem Text bewerten' : 'Speichern und neu bewerten',
       async () => {
         if (pages.length) throw Error('Lies zuerst die neuen Seiten oder entferne sie.');
         if (!confirmed.checked) throw Error('Bitte bestätige zuerst, dass du die Angaben geprüft hast.');
-        if (!task.value.trim()) throw Error('Bitte ergänze den genauen Arbeitsauftrag.');
+        if (embedded.checked && !task.value.trim())
+          throw Error('Trage die Aufgabe ein oder entferne das Häkchen beim Aufgabentext.');
         if (embedded.checked && material.value.trim())
           throw Error('Du hast Material eingetragen. Entferne bitte das Häkchen beim Aufgabentext.');
 
@@ -1085,11 +1119,11 @@
       };
       note(
         top,
-        'Dein Aufsatz ist gespeichert. Du kannst die Korrektur hier starten oder nach einem Abbruch fortsetzen.',
+        'Dein Aufsatz ist gespeichert. Starte die Korrektur direkt. Du brauchst keine Fotos oder Lehrerhinweise erneut zu bestätigen.',
       );
       button(top, 'Korrektur starten', submit, true);
       const extras = add(main, 'div');
-      button(top, 'Unterlagen nachreichen', () => {
+      button(top, 'Text prüfen oder Unterlagen nachreichen', () => {
         if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
         dirty = false;
         extras.replaceChildren();
@@ -1354,7 +1388,7 @@
   main.addEventListener('input', (e) => {
     if (
       e.target.closest('.ownMain') &&
-      ['Eigenen Aufsatz korrigieren', 'Text überprüfen'].includes(title.textContent)
+      (title.textContent === 'Eigenen Aufsatz korrigieren' || title.textContent.startsWith('Einmal prüfen'))
     )
       dirty = true;
   });

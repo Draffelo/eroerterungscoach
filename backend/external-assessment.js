@@ -39,6 +39,7 @@ const bases = [
 const reading = object({
   kind: choice(['Probeaufsatz', 'Korrigiert', 'Unsicher']),
   evidence: string,
+  planOnly: { type: 'boolean' },
   text: string,
   selfEdits: string,
   unclear: string,
@@ -64,10 +65,11 @@ export async function scan(ai, role, text, image, aid = null) {
  ${aid ? 'Bild 1 ist das maßgebliche Farboriginal. Bild 2 ist dieselbe Seite mit abgeschwächtem Rot als Lesehilfe für überlagerte Stellen. Niemals doppelt transkribieren. Im zweiten Bild können auch Schülerwörter fehlen. Immer am ersten Bild prüfen.' : ''}
  Trenne zuerst die Handschriften anhand von Grundlinie, Schriftbild, Position, Einfügezeichen, Streichungen, Randkommentaren und Farbe. Rot über einer blauen oder schwarzen Zeile ist oft eine Fremdkorrektur. Farbe allein reicht nie. Auch gleichfarbige Korrekturen beachten.
  Bei Schülertext schreibe als text nur die abgegebene Schülerfassung wortgetreu mit allen Fehlern und Absätzen. Vorangestellte W-Fragen, Notizlisten und Schreibpläne getrennt lassen, nicht als Aufsatz oder Quellenmaterial verwenden. Bei einer Streichung durch die Lehrkraft das lesbare ursprüngliche Wort in text BEHALTEN. Spätere Einfügungen, Ersatzwörter, Satzzeichen oder ganze Sätze der Lehrkraft ausschließlich in notes. Eigene eindeutige Änderungen des Schülers dagegen einarbeiten und in selfEdits dokumentieren. Keine vom Schüler selbst gestrichenen Passagen wieder einsetzen.
+ Bei Schülertext planOnly=true nur wenn die ganze Seite ausschließlich Vorarbeit (W-Fragen, Gliederung, Notizliste) enthält. Dann transkribiere diese separat als text dieser Seite. Sobald ein Teil des eigentlichen Aufsatzes vorkommt, planOnly=false und ausschließlich den Aufsatzteil transkribieren. Ein Satz kann auf der vorigen Seite begonnen haben. Bei anderen Rollen immer planOnly=false.
  Nur bei einer echten Lücke im ursprünglichen Schülertext, Auftrag oder Material [unklar] direkt an die Stelle setzen. In unclear höchstens einen kurzen Ortshinweis zur wichtigsten Lücke, sonst leer. Kein Platzhalter für unleserliche Lehrereinträge, Streichzeichen, Lob oder unklare Randnotizen. Nie Korrekturen, Noten, Bewertungsbogen oder Namen von Lehrkräften in text.
  Bei Aufgabe und Material nur die ursprüngliche Angabe bzw. das Quellmaterial transkribieren. Bei Bewertungsbogen text leer lassen, alle Einträge unter notes.
  Jede inhaltlich eigenständige Lehreranmerkung einmal in notes, inklusive Zeichen, handschriftlicher Ergänzung, Schlussurteil, Rand und Streichung. Zusammengehörige Striche, Einfügezeichen und Ersatzformulierung an derselben Stelle als EINEN Hinweis erfassen. quote ist die genaue zugehörige Schülerstelle oder leer bei Gesamturteilen. Unleserliche Lehrerhinweise nur dort als Unklar kennzeichnen. Note und Punkte nur explizite Ergebnisse, sonst leere Felder.
- Eigene Änderungen sind kein Lehrerkorrekturbeleg. Bei Zweifeln Unsicher. evidence kurz begründen.`;
+ Keine Bestätigung der Anmerkungen verlangen. Dekorative Zeichen wie Smileys sind keine Arbeitsaufträge. Eigene Änderungen sind kein Lehrerkorrekturbeleg. Bei Zweifeln Unsicher. evidence kurz begründen.`;
   return ai.ask(instructions, { role, text }, reading, 'external_reading', aid ? [image, aid] : image);
 }
 export const hasGap = (text) => /\[unklar\]/i.test(text);
@@ -200,6 +202,7 @@ export async function gradeEssay(ai, ctx, answer, incomplete) {
     ...f,
     repeated: [...repeated].filter(([, n]) => n > 1).map(([kind, count]) => ({ kind, count })),
     overall: g.feedback.overall,
+    reviewNotice: g.feedback.reviewNotice,
     tip: g.feedback.expert_hint,
     reasons,
     gradeEstimate: suggestedGrade(f.qualityScore),

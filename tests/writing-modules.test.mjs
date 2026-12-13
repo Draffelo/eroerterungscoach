@@ -292,3 +292,74 @@ test('Uncertain teacher annotations stay out of grading, genuine gaps get feedba
   assert.equal(calls,2)
  }finally{globalThis.fetch=originalFetch}
 })
+
+test('Saved reports survive cross-page quotes, isolated bad feedback and missing source material', {skip:!process.env.REPORT_SEED_SQL},async()=>{
+ const {sql,post}=fixture()
+ sql.exec(readFileSync(process.env.REPORT_SEED_SQL,'utf8'))
+ const id=crypto.randomUUID()
+ const api=(action,p={})=>post('new','/m/'+REPORT+'/pilot/external-'+action,{id,version:0,...p})
+ const texts=['Der Ball fiel in den','Fluss. Dann kam das Boot.']
+ const answer=texts.join('\n\n')
+ const document={genre:'Bericht',title:'Probe',topic:'',task:'',material:'',kind:'Korrigiert',teacherGrade:'privat',points:'',notes:[{page:0,kind:'Zeichen',comment:'Smiley privat',quote:''}],confirmed:true,incomplete:false,answer,files:[],pages:texts.map((text,i)=>({role:'Schülertext',text,selfEdits:'',unclear:'',raw:text,number:i+1,rotation:0,file:null}))}
+ const originalFetch=globalThis.fetch
+ let calls=0
+ globalThis.fetch=async(_,options)=>{
+  calls++
+  const {context}=JSON.parse(JSON.parse(options.body).messages[1].content)
+  assert.doesNotMatch(options.body,/privat/)
+  const result={criteria:context.targets.map(t=>({competency_id:t.id,status:'beobachtet',level:4,points:80,reason:'Textbeleg',quote:'in den Fluss.',evidence_ids:[context.sources[0].id],next_action:'Lies erneut.'})),overall:'Test',expert_hint:null,completion:{fulfilled:false,standard:'Teil',strength:'Klar.',improve:'',question:''},language_errors:[{quote:'Dann kam',correction:'Dann kam auch',category:'expression',explanation:'Test'},{quote:'ausgedacht',correction:'X',category:'grammar',explanation:'Test'}],style_suggestions:[],revision_comparison:null}
+  result.criteria[5].quote='nicht enthalten'
+  result.criteria[6].evidence_ids=[]
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]})
+ }
+ try{
+  assert.equal((await api('create',{document})).status,200)
+  const r=await api('grade')
+  assert.equal(r.status,200,r.body.error)
+  const f=r.body.feedback
+  assert.equal(f.qualityScore,null)
+  assert.equal(f.competencyRatings[3].quote,'in den\n\nFluss.')
+  assert.equal(f.competencyRatings[5].points,null)
+  assert.equal(f.competencyRatings[6].points,null)
+  assert.equal(f.language.edits.length,1)
+  assert.ok(f.reviewNotice)
+  assert.equal((await api('grade')).status,200)
+  assert.equal(calls,1)
+ }finally{globalThis.fetch=originalFetch}
+})
+
+test('A failed grade leaves the saved essay retryable without another scan or teacher data', {skip:!process.env.REPORT_SEED_SQL},async()=>{
+ const {sql,post}=fixture()
+ sql.exec(readFileSync(process.env.REPORT_SEED_SQL,'utf8'))
+ const id=crypto.randomUUID()
+ const api=(action,p={})=>post('new','/m/'+REPORT+'/pilot/external-'+action,{id,version:0,...p})
+ const answer='Der Ball rollte weiter.'
+ const page=(role,text)=>({role,text,raw:text,number:1,rotation:0,file:null,selfEdits:'',unclear:''})
+ const document={genre:'Bericht',title:'Test',topic:'',task:'',material:'',kind:'Korrigiert',teacherGrade:'privat',points:'',notes:[],confirmed:true,incomplete:false,answer,files:[],pages:[page('Schreibplan','Vorarbeit privat'),page('Schülertext',answer)]}
+ const originalFetch=globalThis.fetch
+ let calls=0
+ globalThis.fetch=async(_,options)=>{
+  calls++
+  const {context,answer:text}=JSON.parse(JSON.parse(options.body).messages[1].content)
+  assert.equal(text,answer)
+  assert.doesNotMatch(options.body,/privat/)
+  if(calls===1)return new Response('private response body',{status:429})
+  const result={criteria:context.targets.map(t=>({competency_id:t.id,status:'beobachtet',level:4,points:80,reason:'Textbeleg',quote:'Ball',evidence_ids:[context.sources[0].id],next_action:null})),overall:'Test',expert_hint:null,completion:{fulfilled:false,standard:'',strength:'',improve:'',question:''},language_errors:[],style_suggestions:[],revision_comparison:null}
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]})
+ }
+ try{
+  assert.equal((await api('create',{document})).status,200)
+  const failed=await api('grade')
+  assert.equal(failed.body.code,'KI-LIMIT')
+  assert.doesNotMatch(failed.body.error,/Einrichtung|privat/)
+  const saved=(await api('open')).body
+  assert.equal(saved.jobs.length,0)
+  assert.deepEqual(saved.document,document)
+  const again=await api('grade')
+  assert.equal(again.status,200)
+  assert.equal(again.body.feedback.qualityScore,null)
+  assert.equal(again.body.feedback.overall,'Test')
+  assert.equal((await api('open')).body.jobs.length,1)
+  assert.equal(calls,2)
+ }finally{globalThis.fetch=originalFetch}
+})

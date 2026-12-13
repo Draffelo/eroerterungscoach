@@ -63,7 +63,7 @@ function validate(d, module) {
   check(
     d.pages.every(
       (p) =>
-        roles.includes(p.role) &&
+        (roles.includes(p.role) || p.role === 'Schreibplan') &&
         (p.file === null || index(p.file, d.files.length)) &&
         index(p.number - 1, 24) &&
         [0, 90, 180, 270].includes(p.rotation) &&
@@ -125,6 +125,48 @@ function models(env, p, choose, params, call) {
     },
   };
 }
+// Keep student text, provider payloads and internal database messages out of errors.
+function failure(action, error) {
+  const message = String(error?.message || '');
+  const provider = /OpenAI (\d{3})/.exec(message)?.[1];
+  if (provider === '429')
+    return ['KI-LIMIT', 'Die KI ist gerade ausgelastet. Versuche es in einer Minute wieder.'];
+  if (provider === '401' || provider === '403')
+    return [
+      'KI-ZUGANG',
+      'Die KI hat den Zugriff abgelehnt. Bitte gib den Fehlercode an den Administrator weiter.',
+    ];
+  if (provider === '404' || provider === '400')
+    return [
+      'KI-MODELL',
+      'Die KI hat die Anfrage abgelehnt. Die Modellauswahl und das Anfrageformat müssen geprüft werden.',
+    ];
+  if (provider)
+    return [
+      'KI-' + provider,
+      'Der KI-Dienst konnte die Anfrage nicht abschließen. Versuche es später erneut.',
+    ];
+  if (/timeout|timed out|aborted/i.test(message))
+    return ['KI-ZEIT', 'Die Antwort hat zu lange gedauert. Versuche es erneut.'];
+  if (/Didactics:|Berichtspaket|Prüfsumme|Wissensbasis|Wissenspaket|Wissensdokument/.test(message))
+    return [
+      'WISSEN',
+      'Das Bewertungspaket konnte nicht geladen werden. Bitte gib den Fehlercode an den Administrator weiter.',
+    ];
+  if (/D1_ERROR|SQLITE/.test(message))
+    return [
+      'SPEICHER',
+      'Auf die gespeicherten Daten konnte gerade nicht zugegriffen werden. Öffne den Aufsatz erneut.',
+    ];
+  if (/Bewertung nicht validierbar|KI-Ausgabe/.test(message))
+    return ['KI-FORMAT', 'Die KI hat keine verlässlich auswertbare Antwort geliefert. Versuche es erneut.'];
+  if (action === 'compare')
+    return ['VERGLEICH', 'Der Vergleich ist unvollständig. Deine unabhängige Korrektur bleibt erhalten.'];
+  if (action === 'grade') return ['BEWERTUNG', 'Die Bewertung wurde unterbrochen. Versuche es erneut.'];
+  if (action === 'scan') return ['LESEN', 'Die KI konnte diese Seite nicht lesen.'];
+  return ['AUFSATZ', 'Dieser Schritt wurde unterbrochen. Versuche es erneut.'];
+}
+
 export async function externalRoute(action, p, user, profile, env, reply, choose, params, call) {
   const db = env.COACH_DB;
   const scope = [user.id, user.module];
@@ -325,7 +367,6 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
             typeof complete === 'boolean' &&
             typeof embedded === 'boolean' &&
             valid(task, 6000) &&
-            task.trim() &&
             valid(material, 24000) &&
             valid(rubric, 12000) &&
             types[user.module].includes(genre),
@@ -499,12 +540,8 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
     }
   } catch (e) {
     if (Number.isInteger(e.status)) return reply({ error: e.message }, e.status);
-    return reply(
-      {
-        error:
-          'Der Schritt konnte nicht sicher abgeschlossen werden. Bitte erneut versuchen oder die Einrichtung prüfen.',
-      },
-      502,
-    );
+    const [code, message] = failure(action, e);
+    const saved = action === 'grade' ? ' Dein Aufsatz bleibt gespeichert. Kein neuer Upload nötig.' : '';
+    return reply({ error: message + saved + ' (' + code + ')', code }, 502);
   }
 }
