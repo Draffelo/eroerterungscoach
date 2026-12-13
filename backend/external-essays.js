@@ -1,6 +1,7 @@
 import {
   types,
   scan,
+  readableAnswer,
   externalContext,
   gradeEssay,
   compareEssay,
@@ -35,7 +36,7 @@ function validate(d, module) {
       d.title.trim() &&
       valid(d.topic, 300) &&
       valid(d.answer, 18000) &&
-      d.answer.trim().length >= 5 &&
+      readableAnswer(d.answer) &&
       valid(d.task, 6000) &&
       valid(d.material, 24000) &&
       valid(d.teacherGrade, 100) &&
@@ -45,7 +46,7 @@ function validate(d, module) {
       typeof d.incomplete === 'boolean',
     'Bitte prüfe Titel, Auftrag, Text und Zuordnung.',
   );
-  check(!/\[unklar\]/i.test(d.answer), 'Bitte kläre die markierten Stellen vor der Bewertung.');
+  check(d.embedded === undefined || typeof d.embedded === 'boolean');
   check(
     Array.isArray(d.files) &&
       d.files.length <= 20 &&
@@ -81,7 +82,7 @@ function validate(d, module) {
   check(d.files.every((_, i) => d.pages.some((p) => p.file === i)));
   check(
     Array.isArray(d.notes) &&
-      d.notes.length <= 80 &&
+      d.notes.length <= 240 &&
       d.notes.every(
         (n) =>
           valid(n.kind, 60) &&
@@ -90,7 +91,7 @@ function validate(d, module) {
           valid(n.quote, 1200) &&
           index(n.page, d.pages.length),
       ),
-    'Prüfe die Anmerkungen und Seitenzahlen (maximal 80 Hinweise).',
+    'Prüfe die Anmerkungen und Seitenzahlen (maximal 240 Hinweise).',
   );
   check(
     d.kind === 'Korrigiert' || (!d.notes.length && !d.teacherGrade && !d.points),
@@ -142,7 +143,15 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
           ((!p.image && p.text.trim()) ||
             (valid(p.image, 1900000) && /^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(p.image))),
       );
-      return reply(await scan(ai, p.role, p.text, p.image));
+      if (p.aid != null)
+        check(
+          p.role === 'Schülertext' &&
+            !!p.image &&
+            valid(p.aid, 900000) &&
+            /^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+=*$/.test(p.aid),
+          'Ungültige Lesehilfe.',
+        );
+      return reply(await scan(ai, p.role, p.text, p.image, p.aid));
     }
     if (action === 'exercises') {
       const rows = await db
@@ -359,10 +368,7 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
         } else if (parent?.basis?.anchorGrade) basis.anchorGrade = parent.basis.anchorGrade;
         answer = p.answer;
       }
-      check(
-        valid(answer, 18000) && answer.trim().length >= 5 && !/\[unklar\]/i.test(answer),
-        'Prüfe die fehlenden Textstellen.',
-      );
+      check(valid(answer, 18000) && readableAnswer(answer), 'Prüfe die fehlenden Textstellen.');
       const current = { ...doc, ...basis, answer };
       input = p.supplement ? JSON.stringify({ answer, basis, source }) : answer;
       execute = async () => ({
