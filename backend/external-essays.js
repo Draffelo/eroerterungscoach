@@ -1,4 +1,12 @@
-import { types, scan, externalContext, gradeEssay, compareEssay, practice } from './external-assessment.js';
+import {
+  types,
+  scan,
+  externalContext,
+  gradeEssay,
+  compareEssay,
+  practice,
+  discussEssay,
+} from './external-assessment.js';
 const key = 'user_id=? AND module=? AND id=?';
 const valid = (s, max) => typeof s === 'string' && s.length <= max;
 const index = (x, n) => Number.isInteger(x) && x >= 0 && x < n;
@@ -7,6 +15,17 @@ const roles = ['Schülertext', 'Aufgabe', 'Material', 'Bewertungsbogen'];
 const hex = /^[a-f0-9]{64}$/;
 function check(ok, message = 'Eingabe prüfen.', status = 400) {
   if (!ok) throw Object.assign(Error(message), { status });
+}
+function validateFile(file) {
+  check(
+    ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type) &&
+      Number.isInteger(file.size) &&
+      file.size > 0 &&
+      file.size <= 16000000 &&
+      Array.isArray(file.hashes) &&
+      file.hashes.length === Math.ceil(file.size / block) &&
+      file.hashes.every((h) => hex.test(h)),
+  );
 }
 function validate(d, module) {
   check(
@@ -36,15 +55,7 @@ function validate(d, module) {
   );
   let total = 0;
   for (const file of d.files) {
-    check(
-      ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(file.type) &&
-        Number.isInteger(file.size) &&
-        file.size > 0 &&
-        file.size <= 16000000 &&
-        Array.isArray(file.hashes) &&
-        file.hashes.length === Math.ceil(file.size / block) &&
-        file.hashes.every((h) => hex.test(h)),
-    );
+    validateFile(file);
     total += file.size;
   }
   check(total <= 32000000, 'Maximal 32 MB pro Aufsatz.');
@@ -102,7 +113,13 @@ function models(env, p, choose, params, call) {
     params,
     call,
     async ask(system, input, schema, name, image) {
-      const model = image ? choose('/coach', { models: p.models, image, mode: 'photo' }, env) : route;
+      const model =
+        name === 'external_discussion'
+          ? choose('/help', { models: p.models }, env)
+          : image
+            ? choose('/coach', { models: p.models, image, mode: 'photo' }, env)
+            : route;
+      if (name === 'external_discussion') model.maxTokens = 2200;
       return (await call(env, model, params, system, input, schema, name, image)).value;
     },
   };
@@ -171,9 +188,42 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
     const row = await sql('SELECT * FROM coach_external_essays WHERE ' + key).first();
     check(row, 'Aufsatz nicht gefunden.', 404);
     const doc = JSON.parse(row.document);
+    // Only the server-validated assessment snapshot may override the stored profile grade.
+    delete doc.anchorGrade;
+    const find = (job) =>
+      sql('SELECT input,result FROM coach_external_results WHERE ' + key + ' AND job=?', job).first();
+
+    // Reserve separate slots for later uploads. Never change the original manifest or readiness.
+    if (action === 'attachment') {
+      const file = p.file;
+      validateFile(file);
+      const manifest = JSON.stringify({ size: file.size, type: file.type, hashes: file.hashes });
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(manifest));
+      const slot = 100 + new DataView(hash).getUint32(0);
+      const job = 'attachment-' + slot;
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO coach_external_results
+        SELECT user_id,module,id,?,?, '', '', ? FROM coach_external_essays
+        WHERE ${key} AND (SELECT COUNT(*) FROM coach_external_results WHERE ${key} AND job LIKE 'attachment-%')<40`,
+        )
+        .bind(job, new Date().toISOString(), manifest, ...scope, p.id, ...scope, p.id)
+        .run();
+      const saved = await find(job);
+      check(
+        saved?.result === manifest,
+        'Die Datei konnte nicht zugeordnet werden. Maximal 40 Nachträge pro Aufsatz.',
+        409,
+      );
+      return reply({ slot });
+    }
     if (action === 'upload' || action === 'file') {
-      check(index(p.file, doc.files.length));
-      const file = doc.files[p.file];
+      check(index(p.file, 4300000000));
+      const file =
+        p.file >= 100
+          ? JSON.parse((await find('attachment-' + p.file))?.result || 'null')
+          : doc.files[p.file];
+      check(file, 'Datei nicht gefunden.', 404);
       check(index(p.part, file.hashes.length));
       if (action === 'file') {
         const part = await sql(
@@ -208,7 +258,9 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
       ).run();
       return reply({ stored: true });
     }
-    const count = await sql('SELECT COUNT(*) n FROM coach_external_files WHERE ' + key).first();
+    const count = await sql(
+      'SELECT COUNT(*) n FROM coach_external_files WHERE ' + key + ' AND file_no<100',
+    ).first();
     const ready = count.n === doc.files.reduce((n, f) => n + f.hashes.length, 0);
     if (action === 'open') {
       const rows = await sql(
@@ -216,18 +268,24 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
           key +
           ' AND result IS NOT NULL ORDER BY created',
       ).all();
-      return reply({ document: doc, created: row.created, grade: row.grade, jobs: rows.results, ready });
+      return reply({
+        document: doc,
+        created: row.created,
+        grade: row.grade,
+        profileGrade: profile.grade,
+        types: types[user.module],
+        jobs: rows.results,
+        ready,
+      });
     }
     check(ready, 'Bitte zuerst die Originaldateien vollständig übertragen.', 409);
-    const find = (job) =>
-      sql('SELECT input,result FROM coach_external_results WHERE ' + key + ' AND job=?', job).first();
     if (action === 'result') {
       check(valid(p.job, 100));
       const entry = await find(p.job);
       check(entry?.result, 'Ergebnis noch nicht verfügbar.', 409);
       return reply(JSON.parse(entry.result));
     }
-    check(['grade', 'practice', 'compare'].includes(action), 'Unbekannte Aktion.', 404);
+    check(['grade', 'practice', 'compare', 'chat', 'messages'].includes(action), 'Unbekannte Aktion.', 404);
     check(index(p.version, 1000));
     const version = p.version;
     const base = 'grade-' + version;
@@ -239,33 +297,160 @@ export async function externalRoute(action, p, user, profile, env, reply, choose
     let job = base,
       execute,
       input = '';
-    const context = (purpose) => externalContext(db, user.module, row.grade, doc, purpose);
+
+    const context = (current, purpose) =>
+      externalContext(db, user.module, current.anchorGrade || row.grade, current, purpose);
     if (action === 'grade') {
-      if (version) await grade(version - 1);
-      input = version ? p.answer : doc.answer;
-      check(valid(input, 18000) && input.trim().length >= 5 && !/\[unklar\]/i.test(input));
+      const last = version ? await grade(version - 1) : null;
+      const source = p.supplement?.source ?? version - 1;
+      check(Number.isInteger(source) && source >= -1 && source < version && (source !== -1 || version === 0));
+      const parent = source === version - 1 ? last : await grade(source);
+      let basis = parent?.basis;
+      const original = !!p.supplement && (parent?.original ?? source <= 0);
+      let answer = version ? p.answer : doc.answer;
+      if (p.supplement) {
+        const { task, material, rubric, complete, embedded, attachments, confirmed, genre, anchorGrade } =
+          p.supplement;
+        check(
+          confirmed === true &&
+            typeof complete === 'boolean' &&
+            typeof embedded === 'boolean' &&
+            valid(task, 6000) &&
+            task.trim() &&
+            valid(material, 24000) &&
+            valid(rubric, 12000) &&
+            types[user.module].includes(genre),
+          'Bitte prüfe die Unterlagen und bestätige die Zuordnung.',
+        );
+        check(
+          Array.isArray(attachments) &&
+            attachments.length <= 40 &&
+            attachments.every((x) => index(x, 4300000000) && x >= 100),
+        );
+        const uploaded = await sql(
+          `SELECT file_no,COUNT(*) n FROM coach_external_files WHERE ${key} AND file_no>=100 GROUP BY file_no`,
+        ).all();
+        const manifests = await sql(
+          'SELECT job,result FROM coach_external_results WHERE ' + key + " AND job LIKE 'attachment-%'",
+        ).all();
+        for (const slot of attachments) {
+          const record = manifests.results.find((r) => r.job === 'attachment-' + slot);
+          check(
+            record &&
+              uploaded.results.find((r) => r.file_no === slot)?.n === JSON.parse(record.result).hashes.length,
+            'Bitte übertrage die vollständige Datei.',
+            409,
+          );
+        }
+        basis = {
+          task: task.trim(),
+          material: material.trim(),
+          rubric: rubric.trim(),
+          incomplete: !complete,
+          embedded,
+          genre,
+          attachments: [...new Set(attachments)],
+        };
+        if (user.role === 'admin') {
+          check(Number.isInteger(anchorGrade) && anchorGrade >= 5 && anchorGrade <= 13);
+          basis.anchorGrade = anchorGrade;
+        } else if (anchorGrade === profile.grade && Number.isInteger(anchorGrade)) {
+          basis.anchorGrade = profile.grade;
+        } else if (parent?.basis?.anchorGrade) basis.anchorGrade = parent.basis.anchorGrade;
+        answer = p.answer;
+      }
+      check(
+        valid(answer, 18000) && answer.trim().length >= 5 && !/\[unklar\]/i.test(answer),
+        'Prüfe die fehlenden Textstellen.',
+      );
+      const current = { ...doc, ...basis, answer };
+      input = p.supplement ? JSON.stringify({ answer, basis, source }) : answer;
       execute = async () => ({
-        answer: input,
-        feedback: await gradeEssay(ai, await context(), input, doc.incomplete),
+        answer,
+        basis,
+        original: version === 0 || original,
+        source,
+        kind: p.supplement ? 'supplement' : version ? 'revision' : 'initial',
+        feedback: await gradeEssay(ai, await context(current), answer, current.incomplete),
       });
     } else {
-      const { feedback } = await grade(version);
+      const beforeGrade = version === 0 && ['messages', 'chat'].includes(action) && p.preview === true;
+      const selected = beforeGrade ? { answer: doc.answer } : await grade(version);
+      const { feedback, answer } = selected;
+      const original = selected.original ?? version === 0;
+      const current = { ...doc, ...selected.basis, answer };
+      if (!original) current.kind = 'Probeaufsatz';
+      const comparePrefix = version ? 'review-' + version + '-' : 'compare-';
       if (action === 'practice') {
         const rating = feedback.competencyRatings.find(
           (r) => r.competency_id === p.skill && r.points !== null,
         );
         check(rating);
         job = 'practice-' + version + '-' + p.skill;
-        execute = async () => practice(ai, await context('generation'), rating);
-      } else {
+        execute = async () => practice(ai, await context(current, 'generation'), rating);
+      } else if (action === 'compare') {
         check(
-          version === 0 &&
+          original &&
             doc.kind === 'Korrigiert' &&
             index(p.batch, Math.max(1, Math.ceil(doc.notes.length / 8))),
         );
-        job = 'compare-' + p.batch;
+        job = comparePrefix + p.batch;
         execute = async () =>
-          compareEssay(ai, await context(), doc, feedback, doc.notes.slice(p.batch * 8, p.batch * 8 + 8));
+          compareEssay(
+            ai,
+            await context(current),
+            current,
+            feedback,
+            doc.notes.slice(p.batch * 8, p.batch * 8 + 8),
+          );
+      } else {
+        const prefix = beforeGrade ? 'preview-chat-' : 'chat-' + version + '-';
+        const rows = await sql(
+          'SELECT result FROM coach_external_results WHERE ' +
+            key +
+            ' AND job LIKE ? AND result IS NOT NULL ORDER BY job',
+          prefix + '%',
+        ).all();
+        const messages = rows.results.map((r) => JSON.parse(r.result));
+        if (action === 'messages') return reply({ messages });
+        check(
+          index(p.turn, 1000) &&
+            p.turn <= messages.length &&
+            valid(p.question, 1600) &&
+            p.question.trim() &&
+            valid(p.quote, 1000) &&
+            answer.includes(p.quote),
+          'Bitte prüfe Frage und Textstelle.',
+        );
+        job = prefix + String(p.turn).padStart(3, '0');
+        input = JSON.stringify([p.question, p.quote]);
+        execute = async () => {
+          const reviews = beforeGrade
+            ? { results: [] }
+            : await sql(
+                'SELECT result FROM coach_external_results WHERE ' +
+                  key +
+                  ' AND job LIKE ? AND result IS NOT NULL ORDER BY job',
+                comparePrefix + '%',
+              ).all();
+          const comparisons = reviews.results.map((r) => JSON.parse(r.result));
+          const comparison = {
+            summary: comparisons[0]?.summary,
+            items: comparisons
+              .flatMap((c) => c.items.map(({ category, view, reason }) => ({ category, view, reason })))
+              .slice(0, 24),
+          };
+          return discussEssay(
+            ai,
+            await context(current, 'coaching'),
+            current,
+            feedback,
+            p.question,
+            p.quote,
+            messages.slice(-6),
+            comparison,
+          );
+        };
       }
     }
     // Exactly one writer per essay, operation and version. Expired leases may be taken over.

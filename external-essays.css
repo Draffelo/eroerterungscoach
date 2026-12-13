@@ -193,3 +193,31 @@
     overflow: auto;
   }
 }
+.ownEssay .ownMissing {
+  background: #fff5d9;
+  border-color: #e3c36f;
+}
+.ownQuestions {
+  padding-left: 1.15rem;
+}
+.ownQuestions li + li {
+  margin-top: 0.5rem;
+}
+.ownThread .ownQuestion {
+  margin: 14px 0 0 auto;
+  padding: 14px;
+  max-width: 90%;
+  background: #e4dcff;
+  border-radius: 16px 16px 2px 16px;
+}
+.ownThread .ownCard {
+  margin-right: auto;
+  max-width: 92%;
+  border-radius: 16px 16px 16px 2px;
+}
+.ownThread h3 {
+  font-size: 1rem;
+}
+.ownEssay textarea[readonly] {
+  background: #f7f6fc;
+}

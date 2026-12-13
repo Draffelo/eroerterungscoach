@@ -39,13 +39,13 @@ export default {async fetch(req,env){
  const user=await sessionUser(req,env);if(!user)return reply({error:'Bitte erneut anmelden.'},401);
  const profile=await platformProfile(env.COACH_DB,user);
  if(!profile.modules.includes(mod))return reply({error:'Schreibmodul nicht freigegeben.'},403);
- if(user.role==='student'&&profile.startsOn&&profile.startsOn>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date())&&['/pilot/external-create','/pilot/external-scan','/pilot/external-grade','/pilot/external-compare','/pilot/external-practice','/coach','/help','/expert','/module/submit','/pilot/adaptive-student-submit','/pilot/course-submit','/pilot/school-start'].includes(path))return reply({error:'Der Trainingsbeginn ist am '+profile.startsOn+'.'},403);
+ if(user.role==='student'&&profile.startsOn&&profile.startsOn>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date())&&['/pilot/external-create','/pilot/external-chat','/pilot/external-scan','/pilot/external-grade','/pilot/external-compare','/pilot/external-practice','/coach','/help','/expert','/module/submit','/pilot/adaptive-student-submit','/pilot/course-submit','/pilot/school-start'].includes(path))return reply({error:'Der Trainingsbeginn ist am '+profile.startsOn+'.'},403);
  user.moduleAccess=true;user.module=mod;user.learnerGrade=profile.grade;
  const external=path.startsWith('/pilot/external-');
  const readOnly=path.startsWith('/module/')&&path!=='/module/submit'&&path!=='/module/lab-test'&&path!=='/module/feedback-language'||['/pilot/adaptive-history','/pilot/adaptive-profile','/pilot/student-abilities','/pilot/competency-profile','/pilot/historical-status','/pilot/school-list','/pilot/school-open','/pilot/school-image','/pilot/student-profile','/pilot/courses-progress','/pilot/course-progress','/pilot/rewards','/pilot/language-profile','/pilot/bayern-catalog','/pilot/bayern-open','/pilot/bayern-profile','/pilot/bayern-expert'].includes(path);
  const rewardAction=path.startsWith('/pilot/reward-');
  // School draft saving is an authenticated, size-limited database write (no model call).
- const fileAction=['/pilot/external-list','/pilot/external-exercises','/pilot/external-upload','/pilot/external-file','/pilot/external-result','/pilot/external-open'].includes(path);
+ const fileAction=['/pilot/external-attachment','/pilot/external-messages','/pilot/external-list','/pilot/external-exercises','/pilot/external-upload','/pilot/external-file','/pilot/external-result','/pilot/external-open'].includes(path);
  const rateKey=external?'external:'+path+':':path==='/count-handwriting'?'count:':readOnly?'read:'+path+':':rewardAction?'reward:':path==='/pilot/historical-run'?'historical:':'coach:';
  const limiter=fileAction&&env.ESSAY_FILES?env.ESSAY_FILES:env.COACH_LIMIT;
  const {success}=path==='/pilot/school-save'?{success:true}:await limiter.limit({key:(fileAction?'files:':rateKey)+user.id});

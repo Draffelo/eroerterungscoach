@@ -203,6 +203,60 @@
     }
     return new Blob(parts, { type: file.type });
   }
+  async function saveFile(id, file, slot, label) {
+    const blob = await download(id, file, slot);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = label + '.' + file.type.split('/')[1];
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }
+  async function importPages(files, role, existing) {
+    const next = [];
+    if (files.reduce((sum, f) => sum + f.size, 0) > 32000000 || files.length > 20)
+      throw Error('Bitte wähle höchstens 20 Dateien mit zusammen 32 MB.');
+    for (const file of files) {
+      if (!accepted.split(',').includes(file.type) || !file.size || file.size > 16000000)
+        throw Error('Bitte verwende ein Foto oder PDF bis 16 MB.');
+      const count = file.type === 'application/pdf' ? await pdf(file, (d) => d.numPages) : 1;
+      if (count + next.length + existing > 24) throw Error('Bitte wähle höchstens 24 Seiten.');
+      for (let number = 1; number <= count; number++) {
+        const c = await render(file, number);
+        const thumb = canvas(c.width * 0.25, c.height * 0.25);
+        thumb.getContext('2d').drawImage(c, 0, 0, thumb.width, thumb.height);
+        next.push({
+          source: file,
+          number,
+          role: role,
+          rotation: 0,
+          thumb: thumb.toDataURL('image/jpeg'),
+        });
+      }
+    }
+
+    return next;
+  }
+  async function readPages(all) {
+    for (const [i, p] of all.entries()) {
+      if (p.reading) continue;
+      say('Die KI liest Seite ' + (i + 1) + ' von ' + all.length + ' …');
+      try {
+        p.reading = await api('scan', {
+          role: p.role,
+          text: p.raw || '',
+          image: p.source ? jpeg(await render(p.source, p.number, p.rotation)) : null,
+        });
+      } catch (e) {
+        if (e.status === 429)
+          throw Error(
+            'Bitte warte eine Minute und tippe dann erneut auf „Seiten lesen“. Bereits gelesene Seiten bleiben hier erhalten.',
+          );
+        throw Error(
+          'Seite ' + (i + 1) + ' · ' + e.message + ' Du kannst die Seite austauschen und fortfahren.',
+        );
+      }
+    }
+  }
   function start() {
     page('Eigenen Aufsatz korrigieren');
     const pages = [];
@@ -234,28 +288,11 @@
     const area = add(main, 'div', '', 'ownPages');
     const filesIn = (ps) => [...new Set(ps.map((p) => p.source))];
     async function insert(files, at = -1) {
-      const next = [];
-      if (files.reduce((sum, f) => sum + f.size, 0) > 32000000 || files.length > 20)
-        throw Error('Bitte wähle höchstens 20 Dateien mit zusammen 32 MB.');
-      for (const file of files) {
-        if (!accepted.split(',').includes(file.type) || !file.size || file.size > 16000000)
-          throw Error('Bitte verwende ein Foto oder PDF bis 16 MB.');
-        const count = file.type === 'application/pdf' ? await pdf(file, (d) => d.numPages) : 1;
-        if (count + next.length + pages.length - (at < 0 ? 0 : 1) > 24)
-          throw Error('Bitte wähle höchstens 24 Seiten.');
-        for (let number = 1; number <= count; number++) {
-          const c = await render(file, number);
-          const thumb = canvas(c.width * 0.25, c.height * 0.25);
-          thumb.getContext('2d').drawImage(c, 0, 0, thumb.width, thumb.height);
-          next.push({
-            source: file,
-            number,
-            role: at < 0 ? role.value : pages[at].role,
-            rotation: 0,
-            thumb: thumb.toDataURL('image/jpeg'),
-          });
-        }
-      }
+      const next = await importPages(
+        files,
+        at < 0 ? role.value : pages[at].role,
+        pages.length - (at < 0 ? 0 : 1),
+      );
       const updated = pages.slice();
       updated.splice(at < 0 ? pages.length : at, at < 0 ? 0 : 1, ...next);
       const originals = filesIn(updated);
@@ -322,25 +359,7 @@
           keyboard = { raw: typed.value, role: roles[0], number: 1, rotation: 0 };
         const all = typed.value.trim() ? [keyboard, ...pages] : pages;
         if (all.length > 24) throw Error('Maximal 24 Seiten einschließlich Schreibblatt.');
-        for (const [i, p] of all.entries()) {
-          if (p.reading) continue;
-          say('Die KI liest Seite ' + (i + 1) + ' von ' + all.length + ' …');
-          try {
-            p.reading = await api('scan', {
-              role: p.role,
-              text: p.raw || '',
-              image: p.source ? jpeg(await render(p.source, p.number, p.rotation)) : null,
-            });
-          } catch (e) {
-            if (e.status === 429)
-              throw Error(
-                'Bitte warte eine Minute und tippe dann erneut auf „Seiten lesen“. Bereits gelesene Seiten bleiben hier erhalten.',
-              );
-            throw Error(
-              'Seite ' + (i + 1) + ' · ' + e.message + ' Du kannst die Seite austauschen und fortfahren.',
-            );
-          }
-        }
+        await readPages(all);
         dirty = true;
         const saved = Array.from(main.children);
         review(
@@ -640,9 +659,324 @@
     note(d, ex.hint);
     for (const point of ex.checks) check(d, point);
   }
+  function missingQuestions(doc, f, grade) {
+    const questions = [];
+    const report = ['Unfallbericht', 'Bericht'].includes(doc.genre);
+    if (!doc.task.trim())
+      questions.push(
+        'Wie lautete die Aufgabe genau? Schreibe den Wortlaut ab oder lade das Aufgabenblatt hoch.',
+      );
+    if ((report || doc.genre.startsWith('Material')) && !doc.material.trim() && !doc.embedded) {
+      questions.push(
+        report
+          ? 'Welche Fakten standen in den Notizen, Zeugenaussagen oder der Skizze? Lade das Blatt hoch oder schreibe die Angaben ab.'
+          : 'Welche Texte, Zahlen oder Grafiken solltest du verwenden? Ergänze das Material mit den Quellenangaben.',
+      );
+    }
+    if (doc.incomplete)
+      questions.push(
+        'Welche Seite oder Angabe fehlte beim ersten Hochladen? Ergänze sie und prüfe unten die Vollständigkeit.',
+      );
+    if (f && grade !== f.grade)
+      questions.push(
+        'Passt die Klasse zur Textsorte? Das hinterlegte Raster reicht für Berichte von 5 bis 7 und für Erörterungen von 8 bis 13. Prüfe die Klasse im Profil.',
+      );
+    const prompts = {
+      K01: 'Welche genaue Frage solltest du beantworten?',
+      K05: 'Solltest du auch die Gegenposition erklären?',
+      K06: 'Solltest du beide Seiten abwägen oder nur eine Position begründen?',
+      K08: 'Welche Vorgaben gab es für die Gliederung?',
+      K12: 'Auf welche Materialien und Quellen solltest du dich beziehen?',
+      'BER-K01': 'Für wen und zu welchem Anlass solltest du berichten?',
+      'BER-K02': 'Welche Einzelheiten standen in der Angabe?',
+      'BER-K03': 'Was ist sicher bekannt und was wurde nur vermutet?',
+      'BER-K04': 'Welche Zeiten und welche Reihenfolge nennt das Aufgabenblatt?',
+      'BER-K07': 'Was haben die einzelnen Personen tatsächlich gesagt?',
+    };
+    for (const c of f?.competencyRatings || []) {
+      if (c.status !== 'nicht_beurteilbar') continue;
+      if (!doc.task.trim() && ['K01', 'BER-K01'].includes(c.competency_id)) continue;
+      if (!doc.material.trim() && !doc.embedded && ['K12', 'BER-K02', 'BER-K03'].includes(c.competency_id))
+        continue;
+      const question = c.next_action?.includes('?')
+        ? c.next_action
+        : prompts[c.competency_id] || 'Welche Vorgabe oder Textstelle fehlt hier?';
+      questions.push(c.label + ' · ' + question + ' ' + c.reason);
+    }
+    if (f?.qualityScore === null && !questions.length)
+      questions.push(
+        'Sind alle Seiten des Aufsatzes und die genauen Vorgaben der Lehrkraft enthalten? ' +
+          (f.question || f.standard || ''),
+      );
+    return [...new Set(questions)];
+  }
+
+  function showQuestions(parent, questions) {
+    if (!questions.length) return;
+    const list = add(parent, 'ul', '', 'ownQuestions');
+    for (const question of questions) add(list, 'li', question);
+  }
+
+  function supplementForm(parent, id, version, versions, doc, questions, grade, info) {
+    const intro = box(parent, 'Was fehlt noch?');
+    showQuestions(intro, questions);
+    note(
+      intro,
+      'Ergänze nur die passenden Felder. Deine bisherige Bewertung kannst du später wieder öffnen.',
+    );
+    const form = box(parent, 'Angaben prüfen');
+    const genre = select(form, 'Textsorte', info.types, doc.genre);
+    const adminGrade = isAdmin()
+      ? select(
+          form,
+          'Klassenstufe im Test',
+          Array.from({ length: 9 }, (_, i) => String(i + 5)),
+          String(grade),
+        )
+      : null;
+    const currentGrade =
+      !isAdmin() && Number.isInteger(info.profileGrade) && info.profileGrade !== grade
+        ? check(
+            form,
+            'Mit der aktuellen Profilklasse ' +
+              info.profileGrade +
+              ' neu bewerten (bisher Klasse ' +
+              grade +
+              ')',
+          )
+        : null;
+    const task = field(form, 'Genaue Aufgabe und Vorgaben aus dem Unterricht', doc.task, 4, 6000);
+    const material = field(form, 'Material, Stichpunkte und Zeugenaussagen', doc.material, 5, 24000);
+    const embedded = check(form, 'Alle nötigen Fakten oder Quellen stehen schon im Aufgabentext.');
+    embedded.checked = !!doc.embedded;
+    const answer = field(
+      form,
+      'Aufsatz · fehlende Seiten ergänzen oder Lesefehler berichtigen',
+      doc.answer,
+      7,
+    );
+    note(form, 'Für inhaltliche Änderungen an deinem Aufsatz nutze „Überarbeiten“.');
+    const rubric = field(
+      form,
+      'Bewertungsbogen oder Lehrerhinweise · nur für Vergleich und Chat',
+      doc.rubric || '',
+      3,
+      12000,
+    );
+    const targets = [answer, task, material, rubric];
+    const attachments = box(parent, 'Foto oder PDF nachreichen');
+    note(
+      attachments,
+      'Wähle die Art des Blatts. Die KI liest die Seiten. Prüfe den erkannten Text vor dem Speichern. Entferne persönliche Daten vorher. Die ganze Datei wird mit dem Aufsatz gespeichert.',
+    );
+    const role = select(attachments, 'Art der neuen Seiten', roles, 'Aufgabe');
+    const pages = [];
+    const pending = add(parent, 'div', '', 'ownPages');
+    const filesIn = (ps) => [...new Set(ps.map((p) => p.source))];
+    function thumbnails() {
+      pending.replaceChildren();
+      for (const [i, p] of pages.entries()) {
+        const card = box(pending, 'Nachtrag ' + (i + 1));
+        const image = add(card, 'img');
+        image.src = p.thumb;
+        image.alt = 'Nachgereichte Seite ' + (i + 1);
+        image.style.transform = 'rotate(' + p.rotation + 'deg)';
+        select(card, 'Gehört zu', roles, p.role).onchange = (e) => {
+          p.role = e.target.value;
+          p.reading = null;
+        };
+        button(card, '↻ Drehen', () => {
+          p.rotation = (p.rotation + 90) % 360;
+          p.reading = null;
+          thumbnails();
+        });
+        button(card, '↑ Früher', () => {
+          [pages[i], pages[i - 1]] = [pages[i - 1], pages[i]];
+          thumbnails();
+        }).disabled = !i;
+        button(card, 'Entfernen', () => {
+          pages.splice(i, 1);
+          thumbnails();
+        });
+      }
+    }
+    async function chooseFiles(files) {
+      const extra = await importPages(files, role.value, pages.length);
+      if (filesIn([...pages, ...extra]).reduce((n, f) => n + f.size, 0) > 32000000)
+        throw Error('Bitte wähle insgesamt höchstens 32 MB.');
+      pages.push(...extra);
+      dirty = true;
+      thumbnails();
+    }
+    picker(attachments, 'Fotos oder PDF nachreichen', chooseFiles);
+    picker(attachments, 'Neue Seite fotografieren', chooseFiles, true);
+    button(attachments, 'Neue Seiten lesen', async () => {
+      if (!pages.length) throw Error('Wähle zuerst ein Foto oder PDF.');
+      await readPages(pages);
+      const additions = targets.map(() => []);
+      for (const p of pages) {
+        const r = p.reading;
+        if (p.role !== roles[3]) additions[roles.indexOf(p.role)].push(r.text);
+        if (r.notes.length || r.grade || r.points || p.role === roles[3]) {
+          additions[3].push(
+            [
+              p.role === roles[3] ? r.text : '',
+              ...r.notes.map((n) => [n.quote, n.comment].filter(Boolean).join(' → ')),
+              r.grade,
+              r.points,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          );
+        }
+      }
+      for (const [i, el] of targets.entries()) {
+        const text = [el.value, ...additions[i]].filter(Boolean).join('\n\n');
+        if (text.length > el.maxLength)
+          throw Error(
+            'Das Feld „' +
+              el.parentElement.firstChild.textContent +
+              '“ ist zu lang. Kürze es oder nimm weniger Seiten.',
+          );
+      }
+      targets.forEach((el, i) => {
+        el.value = [el.value, ...additions[i]].filter(Boolean).join('\n\n');
+      });
+      for (const p of pages) {
+        const row = box(readPagesBox, p.role + ' · Originalseite ' + p.number);
+        const img = add(row, 'img');
+        img.src = p.thumb;
+        img.alt = 'Gelesene Seite';
+        img.style.transform = 'rotate(' + p.rotation + 'deg)';
+        if ((!p.reading.text && p.role !== roles[3]) || p.reading.unclear)
+          note(row, p.reading.unclear || 'Text nicht lesbar. Bitte trage ihn selbst ein.');
+      }
+      loaded.push(...filesIn(pages));
+      pages.length = 0;
+      thumbnails();
+      notice.textContent =
+        'Die gelesenen Seiten stehen jetzt in den Feldern. Prüfe die Reihenfolge und verschiebe Absätze bei Bedarf.';
+      form.scrollIntoView({ block: 'start' });
+    });
+    const notice = note(form, '');
+    const readPagesBox = add(parent, 'div', '', 'ownPages');
+    const loaded = [];
+    const controls = box(parent);
+    const confirmed = check(
+      controls,
+      'Ich habe alles geprüft. Aufgabe, Material und Aufsatz enthalten keine Lehrernote und keine Korrekturen.',
+    );
+    const complete = check(controls, 'Jetzt liegen alle erforderlichen Angaben vor.');
+    complete.checked = !doc.incomplete;
+    parent.oninput = () => {
+      dirty = true;
+    };
+    button(
+      controls,
+      'Speichern und neu bewerten',
+      async () => {
+        if (pages.length) throw Error('Lies zuerst die neuen Seiten oder entferne sie.');
+        if (!confirmed.checked) throw Error('Bitte bestätige zuerst, dass du die Angaben geprüft hast.');
+        if (!task.value.trim()) throw Error('Bitte ergänze den genauen Arbeitsauftrag.');
+        if (embedded.checked && material.value.trim())
+          throw Error('Du hast Material eingetragen. Entferne bitte das Häkchen beim Aufgabentext.');
+        if (/\[unklar\]/i.test([answer.value, task.value, material.value].join(' ')))
+          throw Error('Bitte prüfe alle mit [unklar] markierten Stellen.');
+        const slots = [...(doc.attachments || [])];
+        for (const [i, file] of loaded.entries()) {
+          say('Nachtrag ' + (i + 1) + ' speichern …');
+          const { slot } = await api('attachment', { id, file: await manifest(file) });
+          await upload(id, file, slot);
+          slots.push(slot);
+        }
+        const supplement = {
+          source: version,
+          genre: genre.value,
+          task: task.value,
+          material: material.value,
+          embedded: embedded.checked,
+          rubric: rubric.value,
+          complete: complete.checked,
+          confirmed: true,
+          attachments: [...new Set(slots)],
+          anchorGrade: adminGrade
+            ? Number(adminGrade.value)
+            : currentGrade?.checked
+              ? info.profileGrade
+              : grade,
+        };
+        say('Ich prüfe deinen Aufsatz mit den neuen Angaben …');
+        await api('grade', { id, version: versions, answer: answer.value, supplement });
+        dirty = false;
+        await showEssay(id, true, versions);
+      },
+      true,
+    );
+  }
+
+  async function discussion(parent, id, version, answer, { initialQuote = '', preview = false } = {}) {
+    const b = box(parent, 'Frage zu deinem Aufsatz');
+    note(
+      b,
+      'Markiere eine Stelle im Text oder frage zum ganzen Aufsatz. Der Chat bleibt bei dieser Bewertung. Fehlende Unterlagen kannst du unter „Nachreichen“ ergänzen.',
+    );
+    const text = field(b, 'Dein Text zum Markieren', answer, 6);
+    text.readOnly = true;
+    const quote = field(b, 'Ausgewählte Stelle', initialQuote, 2, 1000);
+    quote.readOnly = true;
+    button(b, 'Markierung übernehmen', () => {
+      const chosen = text.value.slice(text.selectionStart, text.selectionEnd).trim();
+      if (!chosen || chosen.length > 1000) throw Error('Markiere bis zu 1.000 Zeichen im Aufsatz.');
+      quote.value = chosen;
+    });
+    button(b, 'Ganzen Text besprechen', () => {
+      quote.value = '';
+    });
+    const log = add(parent, 'section', '', 'ownThread');
+    const { messages } = await api('messages', { id, version, preview });
+    function bubble(turn) {
+      const mine = add(log, 'article', '', 'ownQuestion');
+      add(mine, 'strong', 'Du');
+      if (turn.quote) add(mine, 'blockquote', turn.quote);
+      add(mine, 'p', turn.question);
+      const reply = box(log, 'SchreibCoach');
+      if (turn.passage && turn.passage !== turn.quote) add(reply, 'blockquote', turn.passage);
+      add(reply, 'p', turn.response);
+      return reply;
+    }
+    messages.forEach(bubble);
+    const compose = box(parent);
+    const question = field(compose, 'Deine Frage', '', 3, 1600);
+    question.placeholder = 'Warum ist meine Begründung hier noch zu kurz?';
+    question.oninput = () => (dirty = !!question.value.trim());
+    button(
+      compose,
+      'Frage senden',
+      async () => {
+        if (!question.value.trim()) throw Error('Schreibe zuerst deine Frage.');
+        say('Der SchreibCoach liest deine Frage …');
+        const turn = await api('chat', {
+          id,
+          version,
+          turn: messages.length,
+          preview,
+          quote: quote.value,
+          question: question.value.trim(),
+        });
+        messages.push(turn);
+        question.value = '';
+        dirty = false;
+        bubble(turn).scrollIntoView({ block: 'nearest' });
+      },
+      true,
+    );
+  }
+
   async function showEssay(id, auto = false, desired = -1) {
     const info = await api('open', { id });
-    const { document: doc, jobs, grade } = info;
+    const { document: initial, jobs } = info;
+    let doc = initial,
+      grade = info.grade;
     const has = (job) => jobs.some((j) => j.job === job);
     const corrected = doc.kind === 'Korrigiert';
     const versions = jobs.filter((j) => j.job.startsWith('grade-')).length;
@@ -651,7 +985,7 @@
     page(doc.title);
     const top = box(main);
     button(top, '← Meine Aufsätze', () => {
-      if (dirty && !confirm('Deine ungespeicherte Überarbeitung verwerfen?')) return;
+      if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
       dirty = false;
       return history();
     });
@@ -676,6 +1010,8 @@
     }
     if (!versions) {
       const submit = async () => {
+        if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
+        dirty = false;
         say('Dein Aufsatz wird unabhängig bewertet …');
         await api('grade', { id, version: 0 });
         await showEssay(id, true);
@@ -685,17 +1021,37 @@
         'Dein Aufsatz ist gespeichert. Du kannst die Korrektur hier starten oder nach einem Abbruch fortsetzen.',
       );
       button(top, 'Korrektur starten', submit, true);
+      const extras = add(main, 'div');
+      button(top, 'Unterlagen nachreichen', () => {
+        if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
+        dirty = false;
+        extras.replaceChildren();
+        supplementForm(extras, id, -1, 0, doc, missingQuestions(doc, null, grade), grade, info);
+      });
+      button(top, 'Text besprechen', async () => {
+        if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
+        dirty = false;
+        extras.oninput = null;
+        extras.replaceChildren();
+        await discussion(extras, id, 0, doc.answer, { preview: true });
+      });
       if (auto) await submit();
       return;
     }
-    const { answer, feedback: f } = await get('grade-' + version);
-    if (version)
+    const result = await get('grade-' + version);
+    const { answer, feedback: f } = result;
+    doc = { ...initial, ...result.basis, answer };
+    grade = doc.anchorGrade || grade;
+    const original = result.original ?? version === 0;
+    const questions = missingQuestions(doc, f, grade);
+    if (result.kind === 'supplement') note(top, 'Mit nachgereichten Angaben neu bewertet · Klasse ' + grade);
+    if (!original)
       note(top, 'Du siehst eine Überarbeitung. Die Bewertung aus der Schule gehört zur Erstfassung.');
     if (versions > 1) {
-      const labels = Array.from({ length: versions }, (_, i) => (i ? 'Fassung ' + (i + 1) : 'Erstfassung'));
+      const labels = Array.from({ length: versions }, (_, i) => (i ? 'Stand ' + (i + 1) : 'Erstfassung'));
       const s = select(top, 'Fassung', labels, labels[version]);
       s.onchange = () => {
-        if (dirty && !confirm('Deine ungespeicherte Überarbeitung verwerfen?')) {
+        if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) {
           s.selectedIndex = version;
           return;
         }
@@ -712,14 +1068,49 @@
       return b;
     }
     async function activate(btn) {
-      if (dirty && !confirm('Deine ungespeicherte Überarbeitung verwerfen?')) return;
+      if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
       dirty = false;
+      view.oninput = null;
       view.replaceChildren();
       for (const { b } of tabs) b.setAttribute('aria-pressed', String(b === btn));
       await tabs.find((t) => t.b === btn).render();
+      if (btn === supplement || btn === chat) nav.scrollIntoView({ block: 'start' });
     }
     const analysis = tab('Gesamtanalyse', () => feedback(view, f));
+    const supplement = tab('Nachreichen', () =>
+      supplementForm(view, id, version, versions, doc, questions, grade, info),
+    );
+    let selectedQuote = '';
+    const chat = tab('Text besprechen', async () => {
+      const initialQuote = selectedQuote;
+      selectedQuote = '';
+      await discussion(view, id, version, answer, { initialQuote });
+    });
+    function discussPassage(parent, text) {
+      if (!text || text.length > 1000 || !answer.includes(text)) return;
+      button(parent, 'Diese Stelle besprechen', () => {
+        selectedQuote = text;
+        return activate(chat);
+      });
+    }
+    if (has('preview-chat-000'))
+      tab('Chat vor der Bewertung', () => discussion(view, id, 0, initial.answer, { preview: true }));
+
+    if (f.qualityScore === null) {
+      const alert = box(main, 'Für die Bewertung fehlt noch etwas');
+      alert.classList.add('ownMissing');
+      main.insertBefore(alert, nav);
+      showQuestions(alert, questions);
+      button(alert, 'Angaben nachreichen', () => activate(supplement), true);
+      button(alert, 'Bei der KI nachfragen', () => activate(chat));
+    }
     tab('Original', () => {
+      for (const [i, slot] of (doc.attachments || []).entries()) {
+        button(view, 'Nachtrag ' + (i + 1) + ' herunterladen', async () => {
+          const file = await get('attachment-' + slot);
+          await saveFile(id, file, slot, 'Nachtrag-' + (i + 1));
+        });
+      }
       doc.pages.forEach((p, i) => {
         const b = box(view, 'Seite ' + (i + 1) + ' · ' + p.role);
         if (p.file === null) {
@@ -734,17 +1125,13 @@
           img.alt = 'Unveränderte Ausrichtung';
         });
         button(b, 'Originaldatei herunterladen', async () => {
-          const blob = await download(id, file, p.file);
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = 'Original-' + (p.file + 1) + '.' + file.type.split('/')[1];
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+          await saveFile(id, file, p.file, 'Original-' + (p.file + 1));
         });
       });
     });
     tab('Text', () => {
-      if (version) add(box(view, 'Überarbeitung'), 'pre', answer);
+      if (version || result.basis) add(box(view, 'Bewerteter Text'), 'pre', answer);
+      if (doc.rubric) add(box(view, 'Nachgereichter Bewertungsbogen'), 'pre', doc.rubric);
       add(box(view, 'Aufgabe'), 'pre', doc.task || 'Nicht angegeben');
       if (doc.material) add(box(view, 'Material'), 'pre', doc.material);
       doc.pages.forEach((p, i) => {
@@ -760,11 +1147,13 @@
         const b = box(view, edit.optional ? 'Freiwilliger Stilvorschlag' : 'Korrektur · ' + edit.kind);
         add(b, 'p', edit.original + ' → ' + edit.replacement);
         note(b, edit.reason);
+        discussPassage(b, edit.original);
       }
     });
     let compare;
     const batches = Math.max(1, Math.ceil(doc.notes.length / 8));
-    if (corrected && version === 0) {
+    if (corrected && original) {
+      const prefix = version ? 'review-' + version + '-' : 'compare-';
       tab('Lehrerkorrektur', () => teacher(view, doc));
       compare = tab('Direktvergleich', async () => {
         const split = add(view, 'div', '', 'ownSplit');
@@ -783,10 +1172,10 @@
         const retry = button(view, 'Vergleich fortsetzen', () => activate(compare));
         for (let i = 0; i < batches; i++) {
           say('Hinweise vergleichen · ' + (i + 1) + ' von ' + batches);
-          const result = has('compare-' + i)
-            ? await get('compare-' + i)
-            : await api('compare', { id, version: 0, batch: i });
-          if (!has('compare-' + i)) jobs.push({ job: 'compare-' + i });
+          const result = has(prefix + i)
+            ? await get(prefix + i)
+            : await api('compare', { id, version, batch: i });
+          if (!has(prefix + i)) jobs.push({ job: prefix + i });
           if (i === 0) add(view, 'p', result.summary, 'ownNote');
           result.items.forEach((item, j) => {
             const n = doc.notes[i * 8 + j],
@@ -804,6 +1193,7 @@
             note(row, 'Sicherheit · ' + item.confidence);
             add(row, 'strong', item.advice);
             sources(row, item.refs);
+            discussPassage(row, n.quote);
           });
         }
         retry.remove();

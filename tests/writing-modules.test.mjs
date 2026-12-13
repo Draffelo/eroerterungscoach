@@ -169,3 +169,69 @@ test('External grading and comparison are independent, retryable and never write
   assert.equal(sql.prepare('SELECT COUNT(*) n FROM coach_external_results').get().n,0)
  }finally{globalThis.fetch=originalFetch}
 })
+
+test('Missing assignment can be supplied later, with isolated chat, file and teacher comparison', {skip:!process.env.REPORT_SEED_SQL}, async()=>{
+ const {sql,post}=fixture()
+ sql.exec(readFileSync(process.env.REPORT_SEED_SQL,'utf8'))
+ const id=crypto.randomUUID()
+ const api=(action,p={},account='new')=>post(account,'/m/'+REPORT+'/pilot/external-'+action,{id,version:0,...p})
+ const answer='Der Ball rollte weiter.'
+ const document={genre:'Bericht',title:'Test',topic:'',task:'',material:'',kind:'Korrigiert',teacherGrade:'Lehrernote geheim',points:'',notes:[],confirmed:true,incomplete:true,answer,files:[],pages:[{role:'Schülertext',text:answer,selfEdits:'',unclear:'',raw:answer,number:1,rotation:0,file:null}]}
+ const originalFetch=globalThis.fetch
+ let calls=0
+ globalThis.fetch=async(_,options)=>{
+  calls++
+  const message=JSON.parse(options.body)
+  const input=JSON.parse(message.messages[1].content)
+  assert.equal(input.answer,answer)
+  let result
+  switch(message.response_format.json_schema.name){
+   case 'external_discussion':
+    assert.equal(input.quote,'Ball')
+    if(input.question==='Und warum?')assert.equal(input.history[0].response,'Hinweis geheim')
+    result={response:'Hinweis geheim',passage:'Erfundenes Zitat'}
+    break
+   case 'external_comparison':
+    assert.equal(input.rubric,'Raster geheim')
+    assert.equal(input.task.materials[0].text,'Ein Ball rollte.')
+    result={summary:'Vergleich',items:[]}
+    break
+   default:
+    assert.doesNotMatch(options.body,/geheim/)
+    assert.equal(input.context.learner_grade,5)
+    result={criteria:input.context.targets.map(t=>({competency_id:t.id,status:'beobachtet',level:4,points:80,reason:'Textbeleg',quote:'Ball',evidence_ids:[input.context.sources[0].id],next_action:'Lies erneut.'})),overall:'Test',expert_hint:null,completion:{fulfilled:true,standard:'Erfüllt',strength:'Klar.',improve:'',question:''},language_errors:[],style_suggestions:[],revision_comparison:null}
+  }
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]})
+ }
+ try{
+  assert.equal((await api('create',{document})).status,200)
+  const first=(await api('grade')).body
+  assert.equal(first.feedback.qualityScore,null)
+  const chat={turn:0,question:'Prüfe das bitte geheim',quote:'Ball'}
+  assert.equal((await api('chat',{...chat,quote:'Fremder Text'})).status,400)
+  for(let i=0;i<2;i++)assert.equal((await api('chat',chat)).body.passage,'')
+  assert.equal(calls,2)
+  assert.equal((await api('chat',{...chat,turn:1,question:'Und warum?'})).status,200)
+  assert.equal((await api('messages')).body.messages.length,2)
+  assert.equal((await api('messages',{},'admin')).status,404)
+  const data=Buffer.from('%PDF-1.6 test')
+  const file={type:'application/pdf',size:data.length,hashes:[createHash('sha256').update(data).digest('hex')]}
+  const {slot}=(await api('attachment',{file})).body
+  assert.ok(slot>=100)
+  assert.equal((await api('attachment',{file})).body.slot,slot)
+  const supplement={source:0,genre:'Bericht',confirmed:true,task:'Berichte.',material:'Ein Ball rollte.',rubric:'Raster geheim',complete:true,embedded:false,attachments:[slot],anchorGrade:13}
+  const grade={version:1,supplement,answer}
+  assert.equal((await api('grade',grade)).status,409)
+  assert.equal((await api('open')).body.ready,true)
+  const upload={file:slot,part:0,content:data.toString('base64')}
+  assert.equal((await api('upload',upload)).status,200)
+  assert.equal((await api('file',upload,'admin')).status,404)
+  for(let i=0;i<2;i++)assert.equal((await api('grade',grade)).body.feedback.qualityScore,80)
+  assert.equal(calls,4)
+  assert.equal((await api('compare',{version:1,batch:0})).body.summary,'Vergleich')
+  assert.equal((await api('messages',{version:1})).body.messages.length,0)
+  assert.deepEqual((await api('result',{job:'grade-0'})).body,first)
+  assert.equal((await api('delete')).status,200)
+  for(const name of ['coach_external_files','coach_external_results','coach_module_awards','coach_module_attempts'])assert.equal(sql.prepare('SELECT COUNT(*) n FROM '+name).get().n,0)
+ }finally{globalThis.fetch=originalFetch}
+})
