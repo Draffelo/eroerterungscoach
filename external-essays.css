@@ -221,3 +221,51 @@
 .ownEssay textarea[readonly] {
   background: #f7f6fc;
 }
+.ownEssay .ownFold {
+  border-top: 1px solid #ded9ed;
+  padding: 4px 0;
+}
+.ownEssay .ownFold summary {
+  align-content: center;
+  color: #493679;
+}
+.ownEssay .ownSubmit {
+  border-top: 1px solid #ded9ed;
+  padding-top: 4px;
+}
+.ownEssay .ownSubmit button {
+  width: 100%;
+  margin: 0;
+}
+.ownEssay [hidden] {
+  display: none;
+}
+.ownEssay .ownReview > label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ownEssay .ownReview > label select {
+  flex: 1;
+  min-width: 0;
+}
+.ownEssay .ownReview .ownWarn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 0.94rem;
+}
+@media (max-width: 700px) {
+  .ownEssay .ownSubmit {
+    position: sticky;
+    bottom: -10px;
+    background: #fffef9;
+    padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+  }
+  .ownEssay .ownReview {
+    margin-top: 4px;
+    scroll-margin-bottom: 60px;
+  }
+  .ownEssay .ownReview :is(textarea, select, input, summary) {
+    scroll-margin-bottom: 70px;
+  }
+}

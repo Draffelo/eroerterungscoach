@@ -180,7 +180,17 @@
     const hashes = [];
     for (let i = 0; i < file.size; i += block)
       hashes.push(await hash(await file.slice(i, i + block).arrayBuffer()));
-    return { type: file.type, size: file.size, hashes };
+    // Some mobile exports keep a .jpg name even when the original is WebP.
+    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const header = String.fromCharCode(...bytes);
+    let type = file.type;
+    if (type.startsWith('image/')) {
+      if (header.startsWith('RIFF') && header.slice(8, 12) === 'WEBP') type = 'image/webp';
+      else if (header.startsWith('\xff\xd8\xff')) type = 'image/jpeg';
+      else if (header.startsWith('\x89PNG\r\n\x1a\n')) type = 'image/png';
+      else throw Error('Bitte verwende ein lesbares Foto als JPEG, WebP oder PNG.');
+    }
+    return { type, size: file.size, hashes };
   }
   async function upload(id, file, n) {
     for (let i = 0; i < file.size; i += block) {
@@ -236,15 +246,48 @@
 
     return next;
   }
+  // Secondary view only. Keep the uploaded file and the full-colour OCR input intact.
+  function readingAid(source, originalLength) {
+    const budget = Math.min(900000, 2050000 - originalLength);
+    const scale = Math.min(1, 1600 / Math.max(source.width, source.height));
+    const copy = canvas(source.width * scale, source.height * scale);
+    const ctx = copy.getContext('2d');
+    ctx.drawImage(source, 0, 0, copy.width, copy.height);
+    const pixels = ctx.getImageData(0, 0, copy.width, copy.height);
+    const data = pixels.data;
+    let red = 0,
+      dark = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i],
+        g = data[i + 1],
+        b = data[i + 2];
+      const excess = r - Math.max(g, b);
+      if (excess > 36 && g < 150) red++;
+      if (r < 120 && excess < 10) dark++;
+      const gray = 1.25 * r + 1.6 * Math.max(0, excess - 16);
+      data[i] = data[i + 1] = data[i + 2] = gray;
+    }
+    const size = copy.width * copy.height;
+    if (red < size * 0.001 || dark < size * 0.004) return null;
+    ctx.putImageData(pixels, 0, 0);
+    for (const quality of [0.83, 0.65]) {
+      const aid = copy.toDataURL('image/jpeg', quality);
+      if (aid.length <= budget) return aid;
+    }
+    return null;
+  }
   async function readPages(all) {
     for (const [i, p] of all.entries()) {
       if (p.reading) continue;
       say('Die KI liest Seite ' + (i + 1) + ' von ' + all.length + ' …');
       try {
+        const sheet = p.source ? await render(p.source, p.number, p.rotation) : null;
+        const image = sheet ? jpeg(sheet) : null;
         p.reading = await api('scan', {
           role: p.role,
           text: p.raw || '',
-          image: p.source ? jpeg(await render(p.source, p.number, p.rotation)) : null,
+          image,
+          aid: sheet && p.role === roles[0] ? readingAid(sheet, image.length) : null,
         });
       } catch (e) {
         if (e.status === 429)
@@ -382,163 +425,225 @@
     );
   }
   function review(data, pages, files, back) {
-    page('Text überprüfen');
+    page('Einmal prüfen');
     const draftId = crypto.randomUUID();
-    button(main, '← Zurück zu den Seiten', back);
-    const intro = box(main, '3 · Wer hat was geschrieben?');
+    button(main, '← Seiten ändern', back);
+    const intro = box(main, 'Stimmt dein Aufsatz so?');
+    intro.classList.add('ownReview');
     const detected = pages.some((p) => p.reading.kind === 'Korrigiert')
       ? 'Korrigiert'
-      : pages.some((p) => p.reading.kind === 'Unsicher')
+      : pages.some(({ reading: r }) => r.kind === 'Unsicher' || r.notes.length || r.grade || r.points)
         ? 'Unsicher'
         : 'Probeaufsatz';
-    note(
-      intro,
-      'Erkannt · ' +
-        detected +
-        ' · Bitte prüfe die Zuordnung. Gleichfarbige Einträge können verwechselt werden.',
+    const notes = pages.flatMap((p, page) =>
+      p.reading.notes.map((n) => ({
+        ...n,
+        page,
+        comment: n.comment.trim() || 'Nicht lesbar',
+        kind: n.comment.trim() ? n.kind : 'Unklar',
+      })),
     );
-    const kind = select(intro, 'Deine Auswahl', ['Unsicher', 'Probeaufsatz', 'Korrigiert'], detected);
-    const teacherGrade = field(
+    const collect = (key) => [...new Set(pages.map((p) => p.reading[key]).filter(Boolean))].join(' · ');
+    const grade = collect('grade'),
+      score = collect('points');
+    const kind = select(
       intro,
-      'Note der Lehrkraft',
-      pages
-        .map((p) => p.reading.grade)
-        .filter(Boolean)
-        .join(' · '),
-      0,
-      100,
+      'Aufsatzart',
+      ['Probeaufsatz', 'Korrigiert'],
+      detected === 'Unsicher' ? (notes.length || grade || score ? 'Korrigiert' : 'Probeaufsatz') : detected,
     );
-    const points = field(
-      intro,
-      'Punkte der Lehrkraft',
-      pages
-        .map((p) => p.reading.points)
-        .filter(Boolean)
-        .join(' · '),
-      0,
-      200,
-    );
-    const notes = [];
-    const edits = pages.map((p, i) => {
-      const r = p.reading;
-      const b = box(main, 'Seite ' + (i + 1) + ' · ' + p.role);
-      note(b, r.kind + ' · ' + r.evidence);
-      const split = add(b, 'div', '', 'ownSplit');
-      if (p.source) split.append(addPreview(p));
-      else add(split, 'pre', p.raw);
-      const right = add(split, 'div');
-      if (r.unclear) add(right, 'p', 'Bitte klären · ' + r.unclear, 'ownWarn');
-      if (r.selfEdits) note(right, 'Eigene Änderungen · ' + r.selfEdits);
-      const input =
-        p.role === roles[3]
-          ? null
-          : field(
-              right,
-              p.role === 'Schülertext' ? 'Nur dein Text, mit den ursprünglichen Fehlern' : p.role,
-              r.text,
-              9,
-              24000,
-            );
-      for (const n of r.notes) notes.push({ ...n, page: i });
-      return () => ({
-        file: p.source ? files.indexOf(p.source) : null,
-        number: p.number,
-        rotation: p.rotation,
-        role: p.role,
-        raw: p.raw || '',
-        text: input?.value || '',
-        selfEdits: r.selfEdits,
-        unclear: r.unclear,
-        evidence: r.evidence,
-        detected: r.kind,
-      });
-    });
-    function addPreview(p) {
-      const wrap = document.createElement('div');
-      const img = add(wrap, 'img');
-      img.src = p.thumb;
-      img.alt = 'Originalseite';
-      img.style.transform = 'rotate(' + p.rotation + 'deg)';
-      button(wrap, 'Seite vergrößern', async () => {
-        img.src = jpeg(await render(p.source, p.number, p.rotation));
-        img.style.transform = '';
-        img.className = 'ownZoom';
-      });
-      return wrap;
-    }
-    const extra = box(main, 'Aufgabe und Material');
-    const assignment = field(extra, 'Aufgabentext ohne Bewertung', data.task, 3, 6000);
-    const materials = field(extra, 'Weitere Angaben ohne Korrektur', data.material, 3, 24000);
+    if (detected === 'Unsicher')
+      note(intro, 'Die Zuordnung ist unsicher. Wähle oben die passende Aufsatzart.');
+    const summary = note(intro, '');
+    const fold = (parent, title) => {
+      const details = add(parent, 'details', '', 'ownFold');
+      add(details, 'summary', title);
+      return details;
+    };
+    const ps = pages.map((p, i) => ({
+      file: p.source ? files.indexOf(p.source) : null,
+      number: p.number,
+      rotation: p.rotation,
+      role: p.role,
+      raw: p.raw || '',
+      text: p.role === roles[3] ? '' : p.reading.text,
+      selfEdits: p.reading.selfEdits,
+      unclear: p.reading.unclear,
+      evidence: p.reading.evidence,
+      detected: p.reading.kind,
+    }));
+    const gap = (text) => /\[unklar\]/i.test(text);
+    const hasGap = (p) => p.role !== roles[3] && (gap(p.text) || !p.text.trim());
+    const notice = add(intro, 'p', '', 'ownWarn');
+    const editor = add(intro, 'div');
+    const labels = ps.map((p, i) => 'Seite ' + (i + 1) + ' · ' + p.role);
+    const choose = ps.length > 1 ? select(editor, 'Alle Seiten', labels) : null;
+    const body = add(editor, 'div');
+    const extra = fold(intro, 'Aufgabe und Material ergänzen');
+    const assignment = field(extra, 'Aufgabentext ohne Bewertung', data.task, 2, 6000);
+    const materials = field(extra, 'Weitere Angaben ohne Korrektur', data.material, 2, 24000);
+    const embedded = check(extra, 'Alle nötigen Fakten oder Quellen stehen schon im Aufgabentext.');
     const incomplete = check(extra, 'Es fehlen Seiten, Angaben oder Teile des Materials.');
-    const panel = box(main, 'Anmerkungen der Lehrkraft');
-    note(
-      panel,
-      'Ein Hinweis pro Eintrag. Übernimm die genaue Stelle aus deinem Text. Bei einer Schlussbemerkung darf sie leer bleiben.',
-    );
-    const annotationList = add(panel, 'div');
-    function annotations() {
-      annotationList.replaceChildren();
-      notes.forEach((n, i) => {
-        const row = box(annotationList);
-        select(
-          row,
-          'Seite',
-          pages.map((_, j) => String(j + 1)),
-          String(n.page + 1),
-        ).onchange = (e) => (n.page = Number(e.target.value) - 1);
-        select(
-          row,
-          'Art',
-          ['Zeichen', 'Ergänzung', 'Randbemerkung', 'Schlussbewertung', 'Bewertungsbogen', 'Unklar'],
-          n.kind,
-        ).onchange = (e) => (n.kind = e.target.value);
-        field(row, 'Textstelle', n.quote, 2, 1200).oninput = (e) => (n.quote = e.target.value);
-        field(row, 'Hinweis', n.comment, 2, 3000).oninput = (e) => (n.comment = e.target.value);
-        button(row, 'Hinweis entfernen', () => {
-          notes.splice(i, 1);
-          annotations();
+    const join = (role, initial = '') =>
+      [initial, ...ps.filter((p) => p.role === role).map((p) => p.text)].filter(Boolean).join('\n\n');
+    const task = () => join(roles[1], assignment.value);
+    const material = () => join(roles[2], materials.value);
+    const needsMaterial =
+      ['Bericht', 'Unfallbericht'].includes(data.genre) || data.genre.startsWith('Material');
+    const firstGap = ps.findIndex(hasGap);
+    let active = firstGap >= 0 ? firstGap : ps.findIndex((p) => p.role === roles[0]);
+    function update() {
+      const missing = [];
+      const unclear = ps.flatMap((p, i) => (hasGap(p) ? [i + 1] : []));
+      if (unclear.length)
+        missing.push(
+          'Leselücken auf Seite ' + unclear.join(', ') + '. Ersetze [unklar], wenn du es lesen kannst.',
+        );
+      const hasMaterial = !!material().trim();
+      embedded.parentElement.hidden = hasMaterial || !needsMaterial;
+      embedded.disabled = hasMaterial || !needsMaterial;
+      const open = [];
+      if (!task().trim()) open.push('Aufgabe');
+      if (needsMaterial && !hasMaterial && !embedded.checked) open.push('Material');
+      if (open.length) missing.push('Offen · ' + open.join(' und ') + '.');
+      if (missing.length) missing.push('Teilbewertung möglich.');
+      notice.hidden = !missing.length;
+      notice.textContent = missing.join(' ');
+      if (choose)
+        ps.forEach((p, i) => (choose.options[i].textContent = labels[i] + (hasGap(p) ? ' · prüfen' : '')));
+    }
+    function display(i) {
+      active = i;
+      if (choose) choose.selectedIndex = i;
+      body.replaceChildren();
+      const p = ps[i],
+        source = pages[i];
+      if (p.role !== roles[3]) {
+        const input = field(
+          body,
+          p.role === roles[0] ? 'Dein Text vor der Lehrerkorrektur' : p.role,
+          p.text,
+          7,
+          24000,
+        );
+        input.placeholder = 'Trage hier den lesbaren Text ein.';
+        input.oninput = () => {
+          p.text = input.value;
+          update();
+        };
+        const mark = p.text.search(/\[unklar\]/i);
+        if (mark >= 0) {
+          input.setSelectionRange(mark, mark + 8);
+          requestAnimationFrame(() => {
+            if (input.isConnected)
+              input.scrollTop = (input.scrollHeight * mark) / p.text.length - input.clientHeight / 2;
+          });
+        }
+      } else note(body, 'Der Bewertungsbogen bleibt für den Vergleich gespeichert.');
+      const preview = fold(body, 'Original und Erkennung ansehen');
+      if (source.source) {
+        const img = add(preview, 'img');
+        img.alt = labels[i];
+        img.src = source.thumb;
+        img.style.transform = 'rotate(' + p.rotation + 'deg)';
+        button(preview, 'Seite vergrößern', async () => {
+          img.src = jpeg(await render(source.source, p.number, p.rotation));
+          img.style.transform = '';
+          img.className = 'ownZoom';
         });
+      } else add(preview, 'pre', p.raw);
+      note(preview, p.detected + ' · ' + p.evidence);
+      if (p.selfEdits) note(preview, 'Eigene Änderungen · ' + p.selfEdits);
+      if (p.unclear) note(preview, 'Bei der Erkennung unsicher · ' + p.unclear);
+    }
+    if (choose) choose.onchange = () => display(choose.selectedIndex);
+    extra.oninput = update;
+    display(active);
+    update();
+    const panel = fold(intro, 'Lehrerkorrektur bearbeiten (optional)');
+    const teacherGrade = field(panel, 'Note der Lehrkraft', grade, 0, 100);
+    const points = field(panel, 'Punkte der Lehrkraft', score, 0, 200);
+    const list = add(panel, 'div');
+    function summarize() {
+      const corrected = kind.value === 'Korrigiert';
+      panel.hidden = !corrected;
+      summary.textContent = corrected
+        ? (notes.length ? notes.length + ' Lehrerhinweis' + (notes.length === 1 ? '' : 'e') + ' · ' : '') +
+          'Korrekturen bleiben getrennt. Keine Einzelbestätigung nötig.'
+        : notes.length || teacherGrade.value || points.value
+          ? 'Als Probeaufsatz werden erkannte Lehrerhinweise und Noten weggelassen. Das Original bleibt erhalten.'
+          : 'Prüfe nur, ob dein Text richtig gelesen wurde. Lass deine eigenen Fehler stehen.';
+    }
+    kind.onchange = summarize;
+    summarize();
+    function editNote(i = 0) {
+      list.replaceChildren();
+      if (!notes.length) return;
+      const n = notes[i];
+      const selectNote = select(
+        list,
+        'Hinweis',
+        notes.map(
+          (v, j) => j + 1 + ' · S. ' + (v.page + 1) + ' · ' + (v.quote || v.comment || v.kind).slice(0, 48),
+        ),
+      );
+      selectNote.selectedIndex = i;
+      selectNote.onchange = () => editNote(selectNote.selectedIndex);
+      select(list, 'Seite', labels, labels[n.page]).onchange = (e) => {
+        n.page = e.target.selectedIndex;
+        editNote(i);
+      };
+      select(
+        list,
+        'Art',
+        ['Zeichen', 'Ergänzung', 'Randbemerkung', 'Schlussbewertung', 'Bewertungsbogen', 'Unklar'],
+        n.kind,
+      ).onchange = (e) => (n.kind = e.target.value);
+      field(list, 'Textstelle', n.quote, 2, 1200).oninput = (e) => (n.quote = e.target.value);
+      field(list, 'Kommentar', n.comment, 2, 3000).oninput = (e) => (n.comment = e.target.value);
+      button(list, 'Hinweis entfernen', () => {
+        notes.splice(i, 1);
+        editNote(Math.max(0, i - 1));
+        summarize();
       });
     }
-    annotations();
+    panel.ontoggle = () => {
+      if (panel.open && !list.children.length) editNote();
+    };
     button(panel, 'Hinweis hinzufügen', () => {
-      notes.push({ page: 0, kind: 'Randbemerkung', comment: '', quote: '' });
-      annotations();
-      kind.value = 'Korrigiert';
+      notes.push({ page: active, kind: 'Randbemerkung', comment: '', quote: '' });
+      editNote(notes.length - 1);
+      summarize();
     });
-    const actions = box(main);
-    const confirmed = check(
-      actions,
-      'Ich habe alle Seiten geprüft. In Schülertext, Aufgabe und Material stehen keine Lehrerkorrekturen, Punkte oder Noten.',
-    );
+    note(intro, 'Prüfe, dass Text, Aufgabe und Material keine Lehrerkorrekturen enthalten.');
+    const actions = add(intro, 'div', '', 'ownSubmit');
     button(
       actions,
-      'Speichern und unabhängig korrigieren',
+      'Bestätigen und bewerten',
       async () => {
-        if (kind.value === 'Unsicher' || !confirmed.checked)
-          throw Error('Wähle die Aufsatzart und bestätige die Prüfung.');
-        if (kind.value === 'Probeaufsatz' && (teacherGrade.value || points.value || notes.length))
-          throw Error('Entferne falsch erkannte Lehrereinträge oder wähle „Korrigiert“.');
-        const ps = edits.map((fn) => fn());
-        const join = (role, initial = '') =>
-          [initial, ...ps.filter((p) => p.role === role).map((p) => p.text)].filter(Boolean).join('\n\n');
+        const corrected = kind.value === 'Korrigiert';
         const doc = {
           ...data,
           detected,
           kind: kind.value,
-          teacherGrade: teacherGrade.value,
-          points: points.value,
-          notes,
+          teacherGrade: corrected ? teacherGrade.value : '',
+          points: corrected ? points.value : '',
+          notes: corrected ? notes.filter((n) => n.comment.trim()) : [],
           confirmed: true,
-          incomplete: incomplete.checked,
+          incomplete: incomplete.checked || ps.some((p) => p.role !== roles[3] && !p.text.trim()),
+          embedded: !embedded.disabled && embedded.checked && !!task().trim(),
           pages: ps,
           answer: join(roles[0]),
-          task: join(roles[1], assignment.value),
-          material: join(roles[2], materials.value),
+          task: task(),
+          material: material(),
           files: await Promise.all(files.map(manifest)),
         };
-        if (ps.some((p) => p.role !== roles[3] && !p.text.trim()) && !doc.incomplete)
-          throw Error('Prüfe leere Seiten oder kennzeichne fehlende Angaben.');
+        if (doc.notes.length > 240)
+          throw Error(
+            'Zu viele Hinweise für den Vergleich (maximal 240). Du kannst als Probeaufsatz ohne Vergleich bewerten.',
+          );
+        if (doc.answer.replace(/\[unklar\]/gi, '').trim().length < 5)
+          throw Error('Es ist noch kein Aufsatz lesbar. Trage deinen Text ein oder tausche das Foto aus.');
         const id = draftId;
         await api('create', { id, document: doc });
         dirty = false;
@@ -606,7 +711,12 @@
           f.gradeEstimate +
           ' nach dem Schlüssel des SchreibCoachs. Die Schule kann anders gewichten.',
       );
-    } else note(b, f.reasons.join(' ') + ' Deshalb gibt es keine Gesamtwertung.');
+    } else
+      note(
+        b,
+        f.reasons.join(' ') +
+          ' Du siehst hier die Teilbewertung. Unter „Nachreichen“ kannst du später freiwillig Angaben ergänzen.',
+      );
     add(b, 'p', f.overall);
     for (const [title, value] of [
       ['Deine Stärken', f.strength],
@@ -659,67 +769,25 @@
     note(d, ex.hint);
     for (const point of ex.checks) check(d, point);
   }
-  function missingQuestions(doc, f, grade) {
-    const questions = [];
-    const report = ['Unfallbericht', 'Bericht'].includes(doc.genre);
-    if (!doc.task.trim())
-      questions.push(
-        'Wie lautete die Aufgabe genau? Schreibe den Wortlaut ab oder lade das Aufgabenblatt hoch.',
-      );
-    if ((report || doc.genre.startsWith('Material')) && !doc.material.trim() && !doc.embedded) {
-      questions.push(
-        report
-          ? 'Welche Fakten standen in den Notizen, Zeugenaussagen oder der Skizze? Lade das Blatt hoch oder schreibe die Angaben ab.'
-          : 'Welche Texte, Zahlen oder Grafiken solltest du verwenden? Ergänze das Material mit den Quellenangaben.',
-      );
-    }
-    if (doc.incomplete)
-      questions.push(
-        'Welche Seite oder Angabe fehlte beim ersten Hochladen? Ergänze sie und prüfe unten die Vollständigkeit.',
-      );
-    if (f && grade !== f.grade)
-      questions.push(
-        'Passt die Klasse zur Textsorte? Das hinterlegte Raster reicht für Berichte von 5 bis 7 und für Erörterungen von 8 bis 13. Prüfe die Klasse im Profil.',
-      );
-    const prompts = {
-      K01: 'Welche genaue Frage solltest du beantworten?',
-      K05: 'Solltest du auch die Gegenposition erklären?',
-      K06: 'Solltest du beide Seiten abwägen oder nur eine Position begründen?',
-      K08: 'Welche Vorgaben gab es für die Gliederung?',
-      K12: 'Auf welche Materialien und Quellen solltest du dich beziehen?',
-      'BER-K01': 'Für wen und zu welchem Anlass solltest du berichten?',
-      'BER-K02': 'Welche Einzelheiten standen in der Angabe?',
-      'BER-K03': 'Was ist sicher bekannt und was wurde nur vermutet?',
-      'BER-K04': 'Welche Zeiten und welche Reihenfolge nennt das Aufgabenblatt?',
-      'BER-K07': 'Was haben die einzelnen Personen tatsächlich gesagt?',
-    };
-    for (const c of f?.competencyRatings || []) {
-      if (c.status !== 'nicht_beurteilbar') continue;
-      if (!doc.task.trim() && ['K01', 'BER-K01'].includes(c.competency_id)) continue;
-      if (!doc.material.trim() && !doc.embedded && ['K12', 'BER-K02', 'BER-K03'].includes(c.competency_id))
-        continue;
-      const question = c.next_action?.includes('?')
-        ? c.next_action
-        : prompts[c.competency_id] || 'Welche Vorgabe oder Textstelle fehlt hier?';
-      questions.push(c.label + ' · ' + question + ' ' + c.reason);
-    }
-    if (f?.qualityScore === null && !questions.length)
-      questions.push(
-        'Sind alle Seiten des Aufsatzes und die genauen Vorgaben der Lehrkraft enthalten? ' +
-          (f.question || f.standard || ''),
-      );
-    return [...new Set(questions)];
+  function supplementHint(doc, f, grade) {
+    const parts = [];
+    if (!doc.task.trim()) parts.push('genauer Arbeitsauftrag');
+    if (
+      (['Bericht', 'Unfallbericht'].includes(doc.genre) || doc.genre.startsWith('Material')) &&
+      !doc.material.trim() &&
+      !doc.embedded
+    )
+      parts.push('Fakten oder Quellen zur Aufgabe');
+    if (doc.incomplete) parts.push('fehlende Seiten oder Angaben');
+    if (/\[unklar\]/i.test([doc.task, doc.material, doc.answer].join(' ')))
+      parts.push('unleserliche Stellen');
+    if (f && grade !== f.grade) parts.push('Klasse und Textsorte im Profil');
+    return parts.length ? 'Noch offen · ' + parts.join(', ') : '';
   }
 
-  function showQuestions(parent, questions) {
-    if (!questions.length) return;
-    const list = add(parent, 'ul', '', 'ownQuestions');
-    for (const question of questions) add(list, 'li', question);
-  }
-
-  function supplementForm(parent, id, version, versions, doc, questions, grade, info) {
-    const intro = box(parent, 'Was fehlt noch?');
-    showQuestions(intro, questions);
+  function supplementForm(parent, id, version, versions, doc, hint, grade, info) {
+    const intro = box(parent, 'Freiwillig ergänzen');
+    if (hint) note(intro, hint);
     note(
       intro,
       'Ergänze nur die passenden Felder. Deine bisherige Bewertung kannst du später wieder öffnen.',
@@ -880,8 +948,7 @@
         if (!task.value.trim()) throw Error('Bitte ergänze den genauen Arbeitsauftrag.');
         if (embedded.checked && material.value.trim())
           throw Error('Du hast Material eingetragen. Entferne bitte das Häkchen beim Aufgabentext.');
-        if (/\[unklar\]/i.test([answer.value, task.value, material.value].join(' ')))
-          throw Error('Bitte prüfe alle mit [unklar] markierten Stellen.');
+
         const slots = [...(doc.attachments || [])];
         for (const [i, file] of loaded.entries()) {
           say('Nachtrag ' + (i + 1) + ' speichern …');
@@ -1026,7 +1093,7 @@
         if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
         dirty = false;
         extras.replaceChildren();
-        supplementForm(extras, id, -1, 0, doc, missingQuestions(doc, null, grade), grade, info);
+        supplementForm(extras, id, -1, 0, doc, supplementHint(doc, null, grade), grade, info);
       });
       button(top, 'Text besprechen', async () => {
         if (dirty && !confirm('Ungespeicherte Eingaben verwerfen?')) return;
@@ -1043,7 +1110,7 @@
     doc = { ...initial, ...result.basis, answer };
     grade = doc.anchorGrade || grade;
     const original = result.original ?? version === 0;
-    const questions = missingQuestions(doc, f, grade);
+    const hint = supplementHint(doc, f, grade);
     if (result.kind === 'supplement') note(top, 'Mit nachgereichten Angaben neu bewertet · Klasse ' + grade);
     if (!original)
       note(top, 'Du siehst eine Überarbeitung. Die Bewertung aus der Schule gehört zur Erstfassung.');
@@ -1078,7 +1145,7 @@
     }
     const analysis = tab('Gesamtanalyse', () => feedback(view, f));
     const supplement = tab('Nachreichen', () =>
-      supplementForm(view, id, version, versions, doc, questions, grade, info),
+      supplementForm(view, id, version, versions, doc, hint, grade, info),
     );
     let selectedQuote = '';
     const chat = tab('Text besprechen', async () => {
@@ -1096,14 +1163,6 @@
     if (has('preview-chat-000'))
       tab('Chat vor der Bewertung', () => discussion(view, id, 0, initial.answer, { preview: true }));
 
-    if (f.qualityScore === null) {
-      const alert = box(main, 'Für die Bewertung fehlt noch etwas');
-      alert.classList.add('ownMissing');
-      main.insertBefore(alert, nav);
-      showQuestions(alert, questions);
-      button(alert, 'Angaben nachreichen', () => activate(supplement), true);
-      button(alert, 'Bei der KI nachfragen', () => activate(chat));
-    }
     tab('Original', () => {
       for (const [i, slot] of (doc.attachments || []).entries()) {
         button(view, 'Nachtrag ' + (i + 1) + ' herunterladen', async () => {
@@ -1258,7 +1317,7 @@
           true,
         );
       });
-    await activate(auto && compare ? compare : analysis);
+    await activate(analysis);
   }
   async function training() {
     page('Übungen aus meinen Aufsätzen');

@@ -235,3 +235,60 @@ test('Missing assignment can be supplied later, with isolated chat, file and tea
   for(const name of ['coach_external_files','coach_external_results','coach_module_awards','coach_module_attempts'])assert.equal(sql.prepare('SELECT COUNT(*) n FROM '+name).get().n,0)
  }finally{globalThis.fetch=originalFetch}
 })
+
+test('One scan for original and optional red-attenuated copy, images restricted to student input',async()=>{
+ const {post}=fixture()
+ const request=(p)=>post('new','/m/'+REPORT+'/pilot/external-scan',{role:'Schülertext',text:'',...p})
+ const image='data:image/jpeg;base64,/9j/AA==',aid='data:image/jpeg;base64,/9j/Ag=='
+ const originalFetch=globalThis.fetch
+ const requests=[]
+ globalThis.fetch=async(_,options)=>{
+  requests.push(JSON.parse(options.body))
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({kind:'Korrigiert',text:'Lesbarer Text.',notes:[]})}}]})
+ }
+ try{
+  assert.equal((await request({image,aid})).status,200)
+  assert.equal(requests.length,1)
+  assert.deepEqual(requests[0].messages[1].content.slice(1).map(entry=>entry.image_url.url),[image,aid])
+  assert.match(requests[0].messages[0].content,/ursprüngliche Wort in text BEHALTEN/)
+  assert.equal((await request({image})).status,200)
+  assert.equal(requests[1].messages[1].content.length,2)
+  assert.equal((await request({image,aid:'https://invalid.example'})).status,400)
+  assert.equal((await request({image,aid,role:'Material'})).status,400)
+  assert.equal((await request({text:'Ein Text.',aid})).status,400)
+  assert.equal(requests.length,2)
+ }finally{globalThis.fetch=originalFetch}
+})
+
+test('Uncertain teacher annotations stay out of grading, genuine gaps get feedback without an invented correction', {skip:!process.env.REPORT_SEED_SQL}, async()=>{
+ const {sql,post}=fixture()
+ sql.exec(readFileSync(process.env.REPORT_SEED_SQL,'utf8'))
+ const doc=answer=>({genre:'Bericht',title:'Test',topic:'',task:'Berichte. Ein Ball rollte weiter.',material:'',embedded:true,kind:'Korrigiert',teacherGrade:'privat',points:'',notes:Array.from({length:96},(_,i)=>({kind:'Unklar',comment:'privat '+i,quote:'Ball',page:0})),confirmed:true,incomplete:false,answer,files:[],pages:[{role:'Schülertext',text:answer,selfEdits:'',unclear:'privat',raw:'Original privat',number:1,rotation:0,file:null}]})
+ const originalFetch=globalThis.fetch
+ let calls=0
+ globalThis.fetch=async(_,options)=>{
+  calls++
+  const {context,answer}=JSON.parse(JSON.parse(options.body).messages[1].content)
+  assert.doesNotMatch(options.body,/privat/)
+  assert.equal(context.task.materials.length,1)
+  const gap=answer.includes('[unklar]')
+  const result={criteria:context.targets.map((t,i)=>({competency_id:t.id,status:'beobachtet',level:4,points:80,reason:'Textbeleg',quote:gap&&!i?'[unklar]':'Ball',evidence_ids:[context.sources[0].id],next_action:'Lies erneut.'})),overall:'Test',expert_hint:null,completion:{fulfilled:!gap,standard:'Teil',strength:'Klar.',improve:'',question:''},language_errors:gap?[{quote:'[unklar]',correction:'gerade',category:'spelling',explanation:'Test'}]:[],style_suggestions:[],revision_comparison:null}
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(result)}}]})
+ }
+ try{
+  for(const answer of ['[unklar]','Der Ball [unklar] weiter.','Der Ball rollte weiter.']){
+   const id=crypto.randomUUID()
+   const api=(action,p={})=>post('new','/m/'+REPORT+'/pilot/external-'+action,{id,version:0,...p})
+   const created=await api('create',{document:doc(answer)})
+   if(answer==='[unklar]'){assert.equal(created.status,400);continue}
+   assert.equal(created.status,200)
+   const {feedback}= (await api('grade')).body
+   assert.equal(feedback.qualityScore,answer.includes('[unklar]')?null:80)
+   assert.equal(feedback.question,'')
+   assert.equal(feedback.language.edits.length,0)
+   if(answer.includes('[unklar]'))assert.equal(feedback.competencyRatings[0].status,'nicht_beurteilbar')
+   assert.equal((await api('open')).body.document.notes.length,96)
+  }
+  assert.equal(calls,2)
+ }finally{globalThis.fetch=originalFetch}
+})
